@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+# The brain's memory and downloaded market data live here. Back it up; don't commit it.
+workspace/
