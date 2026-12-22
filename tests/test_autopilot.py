@@ -51,6 +51,15 @@ def test_it_never_spends_more_looks_than_it_has(market, small, monkeypatch):
     assert "exams used up" in study(market, market.universe("sim")).note
 
 
+def test_luck_is_only_shown_when_the_comparison_is_fair(market):
+    for spec in CLASSICS[:3]:
+        market.memory.archive("sim", market.memory.record(spec, "sim", 1.0, "classic", True))
+    seen = lambda ideas, best: [market.memory.set_luck("sim", w, ideas, best) for w in range(4)] and study(market, market.universe("sim")).luck
+    assert seen(1, 0.4) is None  # one try against three
+    assert seen(3, 0.4) == 0.4
+    assert seen(1, 1.2) == 1.2  # already ahead, and it can only rise
+
+
 def test_it_stops_when_nothing_new_comes_to_mind(market, monkeypatch):
     monkeypatch.setattr(ap, "FRONTIER", [])
     monkeypatch.setattr("tradebrain.brain.MAX_SETTINGS", 0)  # every design counts as worn out
@@ -69,7 +78,7 @@ def test_a_whole_life_with_a_real_market(ws, small, monkeypatch):
     assert (first.kind, first.universe) == ("explore", "found") and "no market to study yet" in first.why
     monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("no such thing")) if a[1] == ["X"] else fetch(*a))
     drive(ws, clock=lambda: clock[0])
-    assert ws.memory.setting("unreachable") == ["gone"]
+    assert list(ws.memory.setting("unreachable")) == ["gone"]
 
     sid = ws.memory.record(CLASSICS[2], "found", 0.5, "classic", False)
     ws.memory.record_exam(sid, "found", [], {"trades": 50, "sharpe": 1.0, "alpha_sharpe": 1.0}, 0.9)
@@ -92,6 +101,18 @@ def test_a_broken_paper_account_is_closed(market, monkeypatch):
     monkeypatch.setattr(type(market), "paper_report", lambda self: [row])
     said = Autopilot(market)._do_paper_review(ap.Action("paper-review", "", "sim", {"paper": pid, "last": 1}))
     assert "stopped following it" in said and market.memory.papers()[0]["stop_ts"]
+
+
+def test_being_offline_is_not_held_against_a_market(ws, small, monkeypatch):
+    clock = [1_000_000.0]
+    monkeypatch.setattr(ap, "FRONTIER", [(n, "yahoo", ["S0"], "2005-01-01", n) for n in ("one", "two")])
+    monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("no connection")))
+    seen = drive(ws, clock=lambda: clock[0])
+    assert [a.kind for a in seen] == ["explore", "explore", "rest"] and "try again" in seen[-1].why
+    assert [a.kind for a in drive(ws, clock=lambda: clock[0])] == ["rest"]  # no hammering
+    clock[0] = seen[-1].detail["until"] + 1
+    monkeypatch.setattr(data, "fetch", lambda source, symbols, *a: [synthetic(s, 1, n=900) for s in symbols])
+    assert Autopilot(ws, clock=lambda: clock[0]).step().universe == "one" and ws.memory.universe("one")
 
 
 def test_permissions_are_obeyed(ws, monkeypatch):

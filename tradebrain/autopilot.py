@@ -30,6 +30,7 @@ STALE_WINDOW, STALE_SHARE = 300, 0.04  # studied out when fewer than this share 
 FREE_LOOKS = 3  # looks at a market's holdout before more must be earned
 BARS_PER_LOOK = 60  # new bars that earn one more look
 REFRESH = {"1d": 6 * 3600, "4h": 3600, "1h": 1800}  # seconds between checks for new bars
+TRY_AGAIN = 6 * 3600  # seconds before asking again for a market that would not load
 PAPER_CAPITAL = 10_000
 PAPER_MIN_BARS = 20  # before a paper account can be judged
 PAPER_PROVEN = 0.95
@@ -96,7 +97,9 @@ def study(ws: Workspace, u: dict) -> Study:
         note = "nothing left that beats luck" if line and (best is None or best <= line.best) else "nothing new left to examine"
     else:
         stage, note = "choosing", "studied out; checking the best ideas"
-    return Study(name, u["source"] == "synthetic", ideas, limit, best, line.best if line else None,
+    # Luck that has had fewer tries is no fair comparison, unless it is already ahead.
+    fair = line and (line.ideas >= ideas or (best is not None and best <= line.best))
+    return Study(name, u["source"] == "synthetic", ideas, limit, best, line.best if fair else None,
                  line.ideas if line else 0, looks, allowance, waiting, stage, note)
 
 
@@ -165,10 +168,14 @@ class Autopilot:
                                   "sealed data.", s.universe, {"strategy": best["id"]})
         return None
 
+    def _unreachable(self) -> dict[str, float]:
+        """Markets that would not load, and when that was tried."""
+        return self.memory.setting("unreachable") or {}
+
     def _new_ground(self, universes) -> Action | None:
         if not self.allowed("add_markets"):
             return None
-        have = {u["name"] for u in universes} | set(self.memory.setting("unreachable") or [])
+        have = {u["name"] for u in universes} | {name for name, at in self._unreachable().items() if at + TRY_AGAIN > self.clock()}
         owned = [set(u["symbols"]) for u in universes]
         for name, source, symbols, start, words in FRONTIER:
             if name not in have and not any(len(set(symbols) & o) > len(symbols) / 2 for o in owned):
@@ -178,9 +185,11 @@ class Autopilot:
 
     def _rest(self, universes) -> Action:
         due = [self._due(u) for u in universes if u["source"] in FETCHERS] if self.allowed("update_data") else []
+        lost = self._unreachable() if self.allowed("add_markets") else {}
+        due += [at + TRY_AGAIN for name, at in lost.items() if name not in {u["name"] for u in universes}]
         until = max(min(due), self.clock() + 60) if due else self.clock() + 3600
         why = ("I have asked this data every question it can honestly answer. The next useful thing is new prices." if universes else
-               "I have no market to study, and I am not allowed to add one.")
+               "I could not load any market. I will try again later." if lost else "I have no market to study, and I am not allowed to add one.")
         return Action("rest", why, None, {"until": until})
 
     # -- doing
@@ -263,8 +272,8 @@ class Autopilot:
         try:
             u = self.ws.fetch(a.universe, a.detail["source"], a.detail["symbols"], "1d", a.detail["start"])
         except DataError as err:
-            self.memory.set("unreachable", [*(self.memory.setting("unreachable") or []), a.universe])
-            return f"I could not load it, so I will leave it out: {err}"
+            self.memory.set("unreachable", {**self._unreachable(), a.universe: self.clock()})
+            return f"I could not load it, and will try again later: {err}"
         self.memory.set(f"checked:{a.universe}", self.clock())
         return f"Loaded {', '.join(u['symbols'])}. Everything from {iso(u['holdout_start'])} on is sealed."
 
