@@ -126,6 +126,7 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 12px; font-s
 .talk div { max-width: 85%; padding: 8px 14px; border-radius: 12px; background: var(--wash); overflow-wrap: anywhere; justify-self: start; }
 .talk .you { justify-self: end; background: var(--action); color: var(--action-ink); }
 .talk a { display: inline-block; margin: 4px 12px 0 0; font-weight: 550; text-underline-offset: 3px; }
+.did { max-height: 560px; overflow-y: auto; }
 .say { display: flex; gap: 8px; }
 .say input { flex: 1; min-width: 0; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
@@ -394,7 +395,7 @@ async function homePage() {
   const title = h("h1"), why = h("p"), detail = h("p", { class: "muted" });
   const power = h("button", { class: "primary", onclick: act(async () => { await api("/api/autopilot", { on: !last.on }); await refresh(); }) });
   const talk = h("div", { class: "talk", role: "log", "aria-label": "Conversation", tabindex: 0 });
-  const studies = h("div"), did = h("div"), reality = h("p", { class: "muted", style: "margin:14px 0 0" });
+  const studies = h("div"), did = h("div", { class: "did", tabindex: 0, role: "region", "aria-label": "What it has done" }), reality = h("p", { class: "muted", style: "margin:14px 0 0" });
   const wishes = h("p", { class: "muted", style: "margin:12px 0 0" });
   const input = h("input", { "aria-label": "Talk to the brain", placeholder: "Ask or tell me something", autocomplete: "off", maxlength: 1000 });
   const aloud = h("input", { type: "checkbox", onchange: (e) => { store.set("aloud", e.target.checked ? "1" : ""); if (!e.target.checked) window.speechSynthesis?.cancel(); } });

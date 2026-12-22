@@ -104,11 +104,27 @@ Measured on 22 December 2026:
 |---|---|---|---|---|---|
 | Made up, pure noise (nothing to find) | 12 | 4,800 | 5 | 0 | 1 |
 | Made up, with a planted edge | 6 | 2,400 | 18 | 13 | 5 |
-| US stocks, bonds and gold (six ETFs), daily, 2005 to 2026 | 1 | 2,200 | 0 | 0 | 0 |
+| Real, chosen and studied by the autopilot | 6 | 15,908 | 3 | 0 | 1 |
 
 It finds an edge when one exists and does not validate noise, though noise can still reach
-"promising" now and then. On the real market the best idea scored 0.75 in development, while the
-same search on coin-flip copies reached 0.78, so the sealed data stayed closed.
+"promising" now and then.
+
+The real markets are the six the autopilot turns to by itself. It took about 15 minutes on a 4-core
+machine, and then it rested:
+
+| Market, daily bars | Ideas | Best score | Pure luck | Holdout looks |
+|---|---|---|---|---|
+| US stocks, bonds and gold | 2,200 | 0.75 | 0.78 | 0 |
+| US stock sectors | 3,200 | 0.64 | 0.75 | 0 |
+| Large cryptocurrencies | 2,308 | 1.32 | 1.23 | 3 |
+| Country stock funds | 3,000 | 0.80 | 0.83 | 0 |
+| Currency funds | 3,000 | 0.55 | 0.82 | 0 |
+| Commodity funds | 2,200 | 0.51 | 0.91 | 0 |
+
+In five of the six, the best idea was no better than luck, so the sealed data stayed closed. In crypto,
+three ideas beat luck: two failed on unseen data and one came out "promising", at 75% confidence. Even
+that flatters it. The first version of this program had already looked at the same period 7 times,
+which a fresh workspace cannot know. Counting those, confidence is 38%.
 
 That caution is earned. The first version had no luck test, and spent 14 looks on US ETFs and
 cryptocurrencies. The ideas it examined typically scored 1.12 in development and 0.05 on unseen

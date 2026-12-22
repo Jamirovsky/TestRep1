@@ -307,7 +307,8 @@ def briefing(ws: Workspace, since: str | None = None) -> str:
         lines.append("Nothing on a real market has held up yet, so I would not risk money on any of this.")
     accounts = [p for p in ws.paper_report() if not p["stopped"]]
     for p in accounts[:3]:
-        lines.append(f"On paper, {p['name']} is at {p['return']:+.1%} after {p['bars']} {'bar' if p['bars'] == 1 else 'bars'}.")
+        lines.append(f"On paper, {p['name']} is at {p['return']:+.1%} after {p['bars']} {'bar' if p['bars'] == 1 else 'bars'}." if p["bars"] else
+                     f"I am following {p['name']} on paper; it is waiting for its first new price.")
     orders = [f"{x['next_open']} {x['symbol']}" for p in accounts for x in p["positions"] if x["next_open"] in ("buy", "sell short", "exit")]
     if orders:
         lines.append(f"Paper orders for the next open: {', '.join(dict.fromkeys(orders))}.")
