@@ -118,7 +118,9 @@ def test_deciding_changes_nothing(market):
     ("focus on momentum", "favour"), ("I prefer breakouts", "favour"), ("avoid shorts", "avoid"), ("no more reversals", "avoid"),
     ("forget my preferences", "wish_clear"), ("focus on sim", "focus"), ("study crypto", "pack"), ("add NVDA, AMD", "add"),
     ("buy bitcoin", "no_real_money"), ("trade with real money", "no_real_money"), ("connect my broker account", "no_real_money"),
-    ("remember that rates fell", "remember"), ("help", "help"), ("colourless green dreams", "unknown"),
+    ("don't trade shorts", "avoid"), ("only longs please", "favour"), ("stop adding markets", "stay"), ("what's new", "brief"),
+    ("are you sure?", "luck"), ("tell me about sim", "markets"), ("carry on", "start"), ("stop trading", "pause"), ("close my paper accounts", "paper_stop"),
+    ("add more momentum", "favour"), ("remember that rates fell", "remember"), ("help", "help"), ("colourless green dreams", "unknown"),
 ])
 def test_understands(market, said, intent):
     assert understand(market, said)[0] == intent
@@ -145,11 +147,15 @@ def test_conversation_acts_and_is_remembered(market, monkeypatch):
     reply = respond(market, f"explain {sid[:5]}")
     assert "20-bar high" in reply["text"] and reply["links"][0]["strategy"] == sid
     assert "pretend money" in ask(f"paper trade {sid[:5]}") and len(market.memory.papers()) == 1
+    for question in (f"how is {sid[:5]} doing on paper", f"why did you open {sid[:5]}", f"show the trades of {sid[:5]}"):
+        assert "20-bar high" in ask(question) and len(market.memory.papers()) == 1  # a question changes nothing
+    assert "stopped following" in ask(f"stop following {sid[:5]}") and market.memory.papers()[0]["stop_ts"]
+    assert "not following" in ask(f"stop following {sid[:5]}") and len(market.memory.papers()) == 1
     said = market.memory.messages(100)
-    assert [m["who"] for m in said] == ["you", "brain"] * 10
+    assert [m["who"] for m in said] == ["you", "brain"] * 15
 
     monkeypatch.setattr(data, "fetch", lambda source, symbols, *a: [synthetic(s, 1, n=900) for s in symbols])
-    assert "nvda-amd" in ask("please add NVDA and AMD") and market.memory.setting("focus") == "nvda-amd"
+    assert "nvda-amd" in ask("can you please add NVDA and AMD") and market.memory.setting("focus") == "nvda-amd"
     monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("Yahoo has never heard of it")))
     assert "never heard of it" in ask("add ZZZZ")
 

@@ -32,27 +32,32 @@ HELP = ("I run the research myself, so you never have to ask for anything. But y
 # Checked in order; the first rule whose words all appear wins. Each word may be a set of synonyms.
 RULES: list[tuple[str, list[set[str]]]] = [
     ("no_real_money", [{"broker", "real"}, {"money", "order", "orders", "trade", "account", "buy", "sell"}]),
-    ("paper_open", [{"paper", "follow"}, {"#id"}]),
+    ("explain", [{"why", "how", "what", "explain", "show", "tell"}, {"#id"}]),
+    ("paper_stop", [{"stop", "close", "quit", "unfollow", "dont", "end"}, {"paper", "follow", "following", "account", "accounts", "#id"}]),
+    ("paper_open", [{"follow", "trade", "open", "start"}, {"#id"}]),
     ("explain", [{"#id"}]),
     ("no_real_money", [{"buy", "sell", "invest"}]),
     ("why", [{"why", "reason"}]),
     ("wish_clear", [{"forget", "clear", "reset"}, {"preferences", "preference", "wishes", "focus", "favourites"}]),
-    ("avoid", [{"avoid", "without", "no", "stop", "never"}, {"#kind"}]),
-    ("favour", [{"favour", "favor", "prefer", "focus", "more", "like", "study", "add"}, {"#kind"}]),
+    ("stay", [{"stop", "dont", "never", "no"}, {"add", "adding", "more", "new"}, {"markets", "market"}]),
+    ("avoid", [{"avoid", "without", "no", "stop", "never", "dont"}, {"#kind"}]),
+    ("favour", [{"favour", "favor", "prefer", "focus", "more", "like", "study", "add", "only", "just"}, {"#kind"}]),
     ("focus", [{"focus", "study", "research", "work", "look", "explore", "concentrate"}, {"#market"}]),
     ("pack", [{"focus", "study", "research", "work", "look", "explore", "concentrate", "add", "load", "trade", "try"}, {"#pack"}]),
     ("add", [{"add", "load", "watch", "download"}]),
     ("pause", [{"pause", "stop", "halt", "wait", "sleep", "quiet"}]),
-    ("start", [{"start", "resume", "go", "continue", "begin", "wake", "run"}]),
-    ("luck", [{"luck", "lucky", "overfit", "overfitting", "overfitted", "noise", "trust", "honest"}]),
+    ("start", [{"start", "resume", "go", "continue", "begin", "wake", "run", "carry"}]),
+    ("luck", [{"luck", "lucky", "overfit", "overfitting", "overfitted", "noise", "trust", "honest", "sure",
+                "confident", "certain"}]),
     ("lessons", [{"learned", "learnt", "learn", "lessons", "lesson", "works", "worked"}]),
-    ("paper", [{"paper", "positions", "position", "orders", "order", "accounts", "account", "profit", "money"}]),
+    ("paper", [{"paper", "positions", "position", "orders", "order", "accounts", "account", "profit", "money",
+                "trading"}]),
     ("best", [{"best", "top", "strategies", "strategy", "found", "results", "winners", "validated", "promising"}]),
-    ("markets", [{"markets", "market", "data", "symbols"}]),
+    ("markets", [{"markets", "market", "data", "symbols", "#market"}]),
     ("doing", [{"doing", "status", "busy", "now", "progress", "working"}]),
-    ("help", [{"help", "commands", "can"}]),
+    ("help", [{"help", "commands", "can", "who"}]),
     ("brief", [{"brief", "briefing", "report", "news", "update", "summary", "hello", "hi", "hey", "morning", "evening", "afternoon", "up", "away",
-               "did", "done", "happened", "today", "yesterday"}]),
+               "did", "done", "happened", "today", "yesterday", "new"}]),
 ]
 VOCABULARY = sorted({w for _, needs in RULES for group in needs for w in group if not w.startswith("#")} | set(KINDS) | set(PACKS))
 
@@ -62,7 +67,7 @@ def understand(ws: Workspace, said: str) -> tuple[str, dict]:
     note = re.match(r"\s*(?:please\s+)?(?:remember|note)(?:\s+that)?[\s:,]+(.+)", said, re.I | re.S)
     if note:
         return "remember", {"text": note[1].strip()}
-    raw = re.findall(r"[A-Za-z0-9^][A-Za-z0-9.^=_-]*", said)
+    raw = re.findall(r"[A-Za-z0-9^][A-Za-z0-9.^=_-]*", re.sub("['\u2019]", "", said))
     words = [w.lower().strip(".") for w in raw]
     names = {u["name"].lower(): u["name"] for u in ws.memory.universes()}
     found: dict = {"words": raw}
@@ -196,6 +201,21 @@ class Replies:
         self.ws.open_paper(about["id"], universe, 10_000)
         return "Done. I will follow it with 10,000 of pretend money from the next new bar.", [link(self.memory.strategy(about["id"], universe))]
 
+    def paper_stop(self, about):
+        rows = [p for p in self.ws.paper_report() if not p["stopped"] and about.get("id") in (None, p["strategy_id"])]
+        if not rows:
+            return "I am not following that on paper.", []
+        if "id" not in about and len(rows) > 1:
+            return ("Which one? Say “stop following” and its code: " + ", ".join(p["name"] for p in rows) + "."), []
+        for p in rows:
+            self.ws.stop_paper(p["id"])
+        return f"I stopped following {rows[0]['name']}, at {rows[0]['return']:+.1%} after {rows[0]['bars']} bars. Its record is kept.", []
+
+    def stay(self, about):
+        self.memory.set("allowed", {**(self.memory.setting("allowed") or {}), "add_markets": False})
+        self.wake()
+        return "I will stay with the markets I have. The “Add markets” switch turns that back on.", []
+
     def lessons(self, about):
         universes = self.memory.universes()
         name = about.get("market") or (max(universes, key=lambda u: (u["source"] != "synthetic", u["trials"]))["name"] if universes else None)
@@ -220,7 +240,7 @@ class Replies:
         return " ".join(parts), []
 
     def markets(self, about):
-        studies = [study(self.ws, u) for u in self.memory.universes()]
+        studies = [study(self.ws, u) for u in self.memory.universes() if about.get("market") in (None, u["name"])]
         return " ".join(f"{s.universe}: {s.note}." for s in studies) or "No markets loaded yet.", []
 
     def focus(self, about):
@@ -267,8 +287,10 @@ class Replies:
         return "Back to my own judgement.", []
 
     def add(self, about):
-        skip = {"add", "load", "watch", "download", "and", "please", "the", "market", "markets", "data", "for", "to", "symbols", "me"}
-        symbols = list(dict.fromkeys(w.upper().strip(".") for w in about["words"] if w.lower() not in skip))
+        skip = {"and", "please", "the", "market", "markets", "data", "for", "to", "symbols", "symbol", "me", "also", "some", "a", "too", "now"}
+        words = [w.lower() for w in about["words"]]
+        start = next((i + 1 for i, w in enumerate(words) if w in ("add", "load", "watch", "download")), 0)
+        symbols = list(dict.fromkeys(w.upper().strip(".") for w in words[start:] if w not in skip))
         if not symbols:
             return "Tell me which symbols, for example “add NVDA, AMD, MSFT”.", []
         crypto = all(s.endswith("USDT") for s in symbols)
