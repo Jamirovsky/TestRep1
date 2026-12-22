@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from . import __version__, data
@@ -89,6 +90,8 @@ def cmd_research(ws, a):
         if p["stage"] == "inventing":
             print(f"\rgeneration {p['generation']}/{p['generations']}  ideas {p['trials']}  best {p['best']:.2f}  "
                   f"kinds {p['kinds']}   ", end="", flush=True)
+        elif p["stage"] == "luck":
+            print(f"\rmeasuring luck on coin-flip markets  {p['done']:,}/{p['of']:,} ideas   ", end="", flush=True)
         else:
             print(f"\nexam: {p['last']}", end="", flush=True)
 
@@ -167,6 +170,30 @@ def cmd_paper_status(ws, a):
                                ["symbol", "as of", "holding", "exposure", "at next open"]).replace("\n", "\n  "))
 
 
+def cmd_autopilot(ws, a):
+    from .autopilot import Autopilot
+    pilot, steps = Autopilot(ws), 0
+    try:
+        while a.steps is None or steps < a.steps:
+            action = pilot.step()
+            steps += 1
+            if action.kind == "rest":
+                print(f"{action.why}")
+                if not a.forever:
+                    break
+                time.sleep(max(1, action.detail["until"] - time.time()))
+                continue
+            done = ws.memory.activity(1)
+            print(f"[{action.kind}{' ' + action.universe if action.universe else ''}] {action.why}\n    {done[0]['outcome'] if done else ''}", flush=True)
+    except KeyboardInterrupt:
+        print("\nStopped. Everything so far is remembered.")
+
+
+def cmd_ask(ws, a):
+    from .assistant import respond
+    print(respond(ws, " ".join(a.words))["text"])
+
+
 def cmd_serve(ws, a):
     from .server import serve
     ws.memory.close()
@@ -206,6 +233,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("name"), p.add_argument("files", nargs="+", type=Path)
     add(d, "list", cmd_data_list, "list universes")
 
+    p = add(commands, "autopilot", cmd_autopilot, "let it decide what to do, until there is nothing useful left")
+    p.add_argument("--steps", type=int, help="do at most this many things")
+    p.add_argument("--forever", action="store_true", help="when done, wait for new prices and carry on")
+    add(commands, "ask", cmd_ask, "talk to it, e.g. tradebrain ask what have you learned").add_argument("words", nargs="+")
     p = add(commands, "research", cmd_research, "invent and test new strategies")
     market(p), p.add_argument("--generations", type=int, default=20), p.add_argument("--batch", type=int, default=40)
     p.add_argument("--exams", type=int, help="most holdout looks to spend (default 3, or 1 with --develop)")

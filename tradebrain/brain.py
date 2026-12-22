@@ -1,25 +1,39 @@
 """The inventor: proposes strategies, keeps the best of each kind, learns, and sits exams.
 
 This is a quality-diversity search (MAP-Elites): instead of one champion it holds the best
-strategy of every kind, so it does not collapse onto a single idea. Two things are learned
-from memory and shape every new proposal: which building blocks have earned their place, and
-which ways of inventing have been producing improvements lately. Both see development data only.
+strategy of every kind. Two things are learned from memory and shape every new proposal: which
+building blocks have earned their place, and which ways of inventing have been producing
+improvements lately. Both see development data only.
+
+Three rules keep it from going round in circles, or fitting noise ever more closely:
+  - a strategy that behaves like one already kept is a copy, whatever its rules say;
+  - each design gets a limited number of settings to try, and a gain must be worth having;
+  - a strategy whose offspring keep disappointing is chosen as a parent less and less, and when
+    all it can think of are repeats, it starts from scratch.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Callable
 
 import numpy as np
 
-from .evaluate import Lab, grid_step, knobs, look_up, turn
+from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
+from .luck import LuckLine
 from .memory import SHRINK, Memory, now
 from .strategy import (BLOCKS, EXIT_BLOCKS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
-                       VOL_TARGET, SpecError, name, niche, normalize, spec_id)
+                       VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
 
 EXPLORE = 0.3  # share of block choices made with no regard to past results
 LINEAGE_SIZE = 20
-SAME_IDEA = 0.8  # correlation of development returns above which two strategies count as one idea
+MIN_GAIN = 0.05  # a smaller improvement in score is noise, not progress
+COPY = 0.9  # correlation of development returns above which one strategy is a copy of another
+SAME_IDEA = 0.8  # stricter, for exams: above this, two strategies count as one idea
+MAX_SETTINGS = 12  # settings tried per design
+MAX_SETTINGS_DEVELOPING = 40  # the same, when asked to develop one strategy
+TIRED = 10  # repeats in a row after which it starts from scratch instead
+PATIENCE = 8  # offspring after which a parent is chosen half as often
 _when = lambda block, **params: {"block": block, "params": params}
 _plain = {"mode": "long", "exit": [], "stop": None, "take_atr": None, "max_hold": None, "vol_target": None}
 
@@ -40,14 +54,18 @@ CLASSICS = [normalize({**_plain, **s}) for s in [
 
 
 class Brain:
-    def __init__(self, memory: Memory, lab: Lab, universe: str, seed: int | None = None):
-        self.memory, self.lab, self.universe = memory, lab, universe
+    def __init__(self, memory: Memory, lab: Lab, universe: str, seed: int | None = None, luck: LuckLine | None = None):
+        self.memory, self.lab, self.universe, self.luck = memory, lab, universe, luck
         self.seed = int(np.random.SeedSequence().generate_state(1)[0]) if seed is None else seed
         self.rng = np.random.default_rng(self.seed)
         self.weights: dict[str, dict[str, float]] = {}
         self.ops: dict[str, tuple[int, int]] = {}
         self.pool: dict[str, dict] = {}  # niche (or id, when developing one strategy) -> best known
         self.focus: str | None = None
+        self.children: Counter = Counter()
+        self.settings_tried: Counter = Counter()  # per design
+        self.kind_tried: Counter = Counter()  # per niche
+        self.taste: dict = memory.setting("taste") or {}
 
     # -- learning
 
@@ -57,7 +75,10 @@ class Brain:
         for role, keys in (("entry", list(BLOCKS)), ("exit", EXIT_BLOCKS)):
             pull = np.exp(np.clip([lift.get((role, k), 0.0) for k in keys], -1, 1) / 0.25)
             odds = (1 - EXPLORE) * pull / pull.sum() + EXPLORE / len(keys)
-            self.weights[role] = dict(zip(keys, odds))
+            if role == "entry":  # the owner's wishes
+                favour, avoid = self.taste.get("favour", []), self.taste.get("avoid", [])
+                odds *= [0 if BLOCKS[k].family in avoid else 3 if BLOCKS[k].family in favour else 1 for k in keys]
+            self.weights[role] = dict(zip(keys, odds / odds.sum()))
         self.ops = self.memory.op_record(self.universe)
 
     # -- proposing
@@ -119,12 +140,20 @@ class Brain:
     def _cross(self, spec: dict, other: dict) -> dict:
         return {**other, "mode": spec["mode"], "entry": spec["entry"]}
 
+    def _welcome(self, spec: dict) -> bool:
+        if self.focus:
+            return True  # asked for by name, which outranks a general wish
+        avoid = self.taste.get("avoid", [])
+        return spec["mode"] not in avoid and not set(families(spec)) & set(avoid)
+
     def _parent(self) -> dict:
-        ranked = sorted(self.pool.values(), key=lambda e: (-e["score"], e["id"]))
-        odds = 0.88 ** np.arange(len(ranked))
+        ranked = sorted((e for e in self.pool.values() if self._welcome(e["spec"])), key=lambda e: (-e["score"], e["id"]))
+        if not ranked:
+            raise SpecError("nobody to breed from")
+        odds = 0.88 ** np.arange(len(ranked)) / (1 + np.array([self.children[e["id"]] for e in ranked]) / PATIENCE)
         return ranked[int(self.rng.choice(len(ranked), p=odds / odds.sum()))]
 
-    def propose(self) -> tuple[dict, str, list[str]]:
+    def propose(self, afresh: bool = False) -> tuple[dict, str, list[str]]:
         """(strategy, how it was invented, parent ids)"""
         changes = {"tune": self._tune, "swap": self._swap, "add": self._add, "drop": self._drop, "reshape": self._reshape}
         choices = [*changes, "cross"] + ([] if self.focus else ["fresh"])
@@ -132,63 +161,103 @@ class Brain:
             # Thompson sampling: try each method as often as its recent record deserves.
             record = {op: self.ops.get(op, (0, 0)) for op in choices}
             luck = {op: self.rng.beta(1 + won, 1 + tried - won) for op, (won, tried) in record.items()}
-            op = max(luck, key=luck.get) if self.pool else "fresh"
+            op = "fresh" if afresh or not self.pool else max(luck, key=luck.get)
             try:
-                if op == "fresh":
-                    return normalize(self._fresh()), op, []
+                if op == "fresh":  # of a few thoughts, take the least familiar
+                    thoughts = [t for t in (normalize(self._fresh()) for _ in range(3)) if self._welcome(t)]
+                    if not thoughts:
+                        continue
+                    return min(thoughts, key=lambda t: self.kind_tried[niche(t)]), op, []
                 parent = self._parent()
-                if op == "cross":
-                    other = self._parent()
-                    return normalize(self._cross(parent["spec"], other["spec"])), op, [parent["id"], other["id"]]
-                return normalize(changes[op](parent["spec"])), op, [parent["id"]]
+                other = self._parent() if op == "cross" else None
+                spec = normalize(self._cross(parent["spec"], other["spec"]) if other else changes[op](parent["spec"]))
+                if self._welcome(spec):
+                    return spec, op, [parent["id"]] + ([other["id"]] if other else [])
             except SpecError:
                 continue  # an impossible combination; think again
 
     # -- remembering
 
-    def _try(self, spec: dict, op: str, parents: list[str], run_id: int | None) -> dict:
-        entry = {"id": spec_id(spec), "spec": spec, "score": self.lab.dev_score(spec)}
-        key = entry["id"] if self.focus else niche(spec)
-        rival = self.pool.get(key)
-        kept = rival is None or entry["score"] > rival["score"]
-        if self.focus and len(self.pool) >= LINEAGE_SIZE:
-            worst = min(self.pool.values(), key=lambda e: e["score"])
-            kept = entry["score"] > worst["score"]
-            if kept:
+    def _admit(self, entry: dict) -> tuple[bool, list[str]]:
+        """(keep it?, ids of the weaker copies it replaces)"""
+        if self.focus:
+            if len(self.pool) >= LINEAGE_SIZE:
+                worst = min(self.pool.values(), key=lambda e: e["score"])
+                if entry["score"] <= worst["score"]:
+                    return False, []
                 del self.pool[worst["id"]]
+            return True, []
+        rival = self.pool.get(niche(entry["spec"]))
+        if rival and entry["score"] < rival["score"] + MIN_GAIN:
+            return False, []
+        others = [e for e in self.pool.values() if e is not rival]
+        alike = np.stack([e["shape"] for e in others]) @ entry["shape"] > COPY if others else []
+        copies = [e for e, same in zip(others, alike) if same]
+        if any(entry["score"] < c["score"] + MIN_GAIN for c in copies):
+            return False, []
+        for c in copies:
+            del self.pool[niche(c["spec"])]
+        return True, [c["id"] for c in copies]
+
+    def _try(self, spec: dict, op: str, parents: list[str], run_id: int | None) -> bool:
+        score, shape = self.lab.measure(spec)
+        entry = {"id": spec_id(spec), "spec": spec, "score": score, "shape": shape}
+        kept, replaced = self._admit(entry)
+        self.memory.record(spec, self.universe, score, op, kept, parents, run_id)
         if kept:
-            self.pool[key] = entry
-        self.memory.record(spec, self.universe, entry["score"], op, kept, parents, run_id)
-        return entry
+            self.pool[entry["id"] if self.focus else niche(spec)] = entry
+            if not self.focus or self._leads_its_kind(entry):
+                self.memory.archive(self.universe, entry["id"], replaced)
+        self._count(spec, parents)
+        return kept
+
+    def _leads_its_kind(self, entry: dict) -> bool:
+        """While developing one strategy: is this also the best of its kind overall?"""
+        best = self.kind_best.get(niche(entry["spec"]), -np.inf)
+        if entry["score"] < best + MIN_GAIN:
+            return False
+        self.kind_best[niche(entry["spec"])] = entry["score"]
+        return True
+
+    def _count(self, spec: dict, parents: list[str]) -> None:
+        self.children.update(parents)
+        self.settings_tried[design(spec)] += 1
+        self.kind_tried[niche(spec)] += 1
 
     # -- the research loop
 
     def research(self, generations: int = 20, batch: int = 40, exams: int = 3, focus: str | None = None,
-                 on_progress: Callable[[dict], None] = lambda _: None, should_stop: Callable[[], bool] = lambda: False) -> dict:
+                 on_progress: Callable[[dict], None] = lambda _: None, should_stop: Callable[[], bool] = lambda: False,
+                 journal: bool = True) -> dict:
         """Invent, test and remember; then examine the best on the sealed holdout."""
         memory, elites = self.memory, self.memory.elites(self.universe)
-        known = memory.known(self.universe)
+        tried = memory.specs(self.universe)
         self.focus = focus
+        self.kind_best = {e["niche"]: e["score"] for e in elites}
+        self.children = Counter(memory.children(self.universe))
+        self.settings_tried = Counter(design(spec) for spec in tried.values())
+        self.kind_tried = Counter(niche(spec) for spec in tried.values())
+        most_settings = MAX_SETTINGS_DEVELOPING if focus else MAX_SETTINGS
         before = elites[0]["score"] if elites else None
         if focus:
             spec = memory.spec(focus)
             if spec is None:
                 raise KeyError(f"no strategy {focus!r} in memory")
-            before = self.lab.dev_score(spec)
+            before, shape = self.lab.measure(spec)
         run_id = memory.start_run(self.universe, focus, self.seed, before)
-        trials = recalled = 0
+        trials = recalled = kept = 0
         opening: list[tuple] = []
         if focus:
-            self.pool = {focus: {"id": focus, "spec": spec, "score": before}}
-            if focus not in known:
-                memory.record(spec, self.universe, before, "transfer", True, [], run_id)
-                known.add(focus)
+            self.pool = {focus: {"id": focus, "spec": spec, "score": before, "shape": shape}}
+            if focus not in tried:
+                memory.record(spec, self.universe, before, "transfer", False, [], run_id)
+                tried[focus] = spec
         else:
-            self.pool = {e["niche"]: e for e in elites}
+            self.pool = {e["niche"]: {**e, "shape": self.lab.measure(e["spec"])[1]} for e in elites}
             opening = [(s, "classic", []) for s in CLASSICS]
             for teacher in memory.teachers(self.universe)[1:]:
                 opening += [(e["spec"], "transfer", []) for e in memory.elites(teacher)[:5]]
-            opening = [o for o in opening if spec_id(o[0]) not in known]
+            opening = [o for o in opening if spec_id(o[0]) not in tried and self._welcome(o[0])]
         state = "finished"
         try:
             for generation in range(1, generations + 1):
@@ -197,15 +266,15 @@ class Brain:
                     if should_stop():
                         state = "stopped"
                         break
-                    for _ in range(50):
-                        spec, op, parents = opening.pop(0) if opening else self.propose()
-                        if spec_id(spec) not in known:
+                    for repeats in range(50):
+                        spec, op, parents = opening.pop(0) if opening else self.propose(afresh=repeats >= TIRED and not focus)
+                        if spec_id(spec) not in tried and self.settings_tried[design(spec)] < most_settings:
                             break
                         recalled += 1
                     else:
-                        continue  # this neighbourhood is exhausted
-                    known.add(spec_id(spec))
-                    self._try(spec, op, parents, run_id)
+                        continue  # there is nothing left to think of
+                    tried[spec_id(spec)] = spec
+                    kept += self._try(spec, op, parents, run_id)
                     trials += 1
                 best = max((e["score"] for e in self.pool.values()), default=None)
                 memory.update_run(run_id, trials=trials, recalled=recalled, best_after=best)
@@ -213,67 +282,89 @@ class Brain:
                              "trials": trials, "recalled": recalled, "best": best, "kinds": len(self.pool)})
                 if state == "stopped":
                     break
-            examined = [] if state == "stopped" else self._sit_exams(exams, before, run_id, on_progress)
+            examined = [] if state == "stopped" else self.sit_exams(exams, on_progress, should_stop)
         except BaseException:
             memory.update_run(run_id, state="interrupted")
             raise
         looks = sum(c["holdout"] is not None for c in examined)
         memory.update_run(run_id, state=state, looks=looks, finished_at=now())
-        summary = {"run_id": run_id, "state": state, "trials": trials, "recalled": recalled, "best_before": before,
-                   "best_after": best, "examined": examined}
-        memory.write_journal(self._reflect(summary), self.universe, run_id)
+        summary = {"run_id": run_id, "state": state, "trials": trials, "recalled": recalled, "kept": kept,
+                   "best_before": before, "best_after": best, "examined": examined}
+        if journal:
+            memory.write_journal(self._reflect(summary), self.universe, run_id)
         return summary
 
-    def examine(self, sid: str) -> dict:
+    # -- exams
+
+    def twin(self, spec: dict) -> tuple[str, float] | None:
+        """(name, likeness) of the strategy most like this one among those shown the holdout, if too alike."""
+        shape, sid = self.lab.measure(spec)[1], spec_id(spec)
+        alike = [(o["name"], float(self.lab.measure(o["spec"])[1] @ shape)) for o in self.memory.opened(self.universe) if o["id"] != sid]
+        closest = max(alike, key=lambda x: x[1], default=None)
+        return closest if closest and closest[1] > SAME_IDEA else None
+
+    def candidate(self) -> dict | None:
+        """The best strategy that has earned a look at the holdout, as far as is known without paying for one.
+
+        Being passed over depends only on having been examined, never on how the exam went, so
+        nothing about the sealed data leaks into the choice.
+        """
+        line = self.luck.line() if self.luck else None
+        if self.focus:
+            queue = [e for e in sorted(self.pool.values(), key=lambda e: -e["score"]) if e["id"] != self.focus]
+        else:
+            queue = [e for e in self.memory.elites(self.universe) if not e["examined"]]
+        for e in queue:
+            if e["score"] <= max(0, line.best if line else 0):
+                return None  # luck did as well with this much searching, and its line only ever rises
+            if self.memory.strategy(e["id"], self.universe)["status"] == "idea" and not self.twin(e["spec"]):
+                return e
+        return None
+
+    def examine(self, sid: str, on_progress=lambda _: None, should_stop=lambda: False) -> dict:
         """Put one remembered strategy through its checks; open the holdout only if it earns that."""
         card = self.memory.strategy(sid, self.universe)
         if card is None:
             raise KeyError(f"strategy {sid!r} has not been tried on {self.universe}")
         if card["status"] != "idea":
             return card  # one exam each, no second chances
-        gates = self.lab.dev_gates(card["spec"])
+        twin = self.twin(card["spec"])
+        gates = [gate("A new idea", twin is None, f"moves {twin[1]:.0%} like {twin[0]}, which has already seen the sealed data"
+                      if twin else "unlike anything already shown the sealed data")]
+        gates += self.lab.dev_gates(card["spec"])
+        if card["origin"] != "user" and all(g["passed"] for g in gates):  # your own idea was not picked from thousands
+            line = self.luck.catch_up(self.memory.ideas(self.universe), should_stop, on_progress)
+            if line is None:
+                return card  # stopped before luck could be measured
+            gates.append(gate("Beats pure luck", card["score"] > line.best,
+                              f"score {card['score']:.2f}; the same search on {line.worlds} coin-flip markets reached {line.best:.2f}"))
         holdout = raw = None
         if all(g["passed"] for g in gates):
             holdout, raw = self.lab.holdout_exam(card["spec"])
         self.memory.record_exam(sid, self.universe, gates, holdout, raw)
         return self.memory.strategy(sid, self.universe)
 
-    def _sit_exams(self, exams: int, before: float | None, run_id: int, on_progress) -> list[dict]:
-        done, looks, passed_over = [], 0, set()
-        returns = lambda spec: self.lab.develop(spec).returns
-        opened = [] if self.focus else [returns(spec) for spec in self.memory.opened(self.universe)]
-        while len(done) < exams * 6:
-            if looks >= exams:
+    def sit_exams(self, looks: int, on_progress=lambda _: None, should_stop=lambda: False) -> list[dict]:
+        """Examine the best candidates until `looks` of them have seen the holdout, or none is left."""
+        done, spent = [], 0
+        while spent < looks and len(done) < looks * 6 and not should_stop():
+            best = self.candidate()
+            if best is None:
                 break
-            if self.focus:
-                seen = {c["id"] for c in done}
-                queue = [e for e in sorted(self.pool.values(), key=lambda e: -e["score"])
-                         if e["id"] not in seen and e["id"] != self.focus and e["score"] > max(before, 0)]
-            else:
-                queue = [e for e in self.memory.elites(self.universe)
-                         if not e["examined"] and e["score"] > 0 and e["id"] not in passed_over]
-            if not queue:
-                break
-            mine = returns(queue[0]["spec"])
-            if any(np.corrcoef(mine, other)[0, 1] > SAME_IDEA for other in opened):
-                passed_over.add(queue[0]["id"])  # a look at a near-copy would teach nothing new
-                continue
-            card = self.examine(queue[0]["id"])
-            done.append(card)
-            if card["holdout"]:
-                looks += 1
-                if not self.focus:
-                    opened.append(mine)
-            on_progress({"stage": "examining", "run_id": run_id, "examined": len(done), "looks": looks,
+            card = self.examine(best["id"], on_progress, should_stop)
+            if card["status"] == "idea":
+                break  # stopped on the way
+            done.append(card["id"])
+            spent += card["holdout"] is not None
+            on_progress({"stage": "examining", "examined": len(done), "looks": spent,
                          "last": f"{card['name']}, " + ("holdout opened" if card["holdout"] else "rejected in development")})
-        final = {c["id"]: self.memory.strategy(c["id"], self.universe) for c in done}
-        return list(final.values())  # re-read: later looks lower earlier confidence
+        return [self.memory.strategy(sid, self.universe) for sid in done]  # re-read: later looks lower earlier confidence
 
     def _reflect(self, s: dict) -> str:
         """The journal entry: what was tried, what came of it, what seems to work."""
         goal = f"developing {name(self.memory.spec(self.focus))}" if self.focus else "looking for new strategies"
         lines = [f"Run {s['run_id']} on {self.universe}, {goal}: tested {s['trials']} new ideas and skipped "
-                 f"{s['recalled']} already in memory."]
+                 f"{s['recalled']} already tried or worn out."]
         if s["state"] == "stopped":
             lines[0] += " Stopped early, so no exams were taken."
         if s["best_after"] is None:
@@ -292,6 +383,9 @@ class Brain:
                 continue
             broken = next((g for g in c["gates"] if not g["passed"]), None)
             lines.append(f"{c['name']}: {c['status']}" + (f" ({broken['label'].lower()}: {broken['detail']})." if broken else "."))
+        line = self.luck.line() if self.luck else None
+        if not s["examined"] and line and s["best_after"] <= line.best:
+            lines.append(f"Nothing went to the holdout: the same search on coin-flip markets reached {line.best:.2f}, so luck explains this.")
         lessons = [x for x in self.memory.lessons(self.universe) if x["role"] == "entry" and x["trials"] >= SHRINK]
         tell = lambda some: ", ".join(f"{x['label']} ({x['lift']:+.2f} over {x['trials']})" for x in some)
         helped, hurt = [x for x in lessons if x["lift"] > 0][:3], [x for x in lessons[::-1] if x["lift"] < 0][:3]

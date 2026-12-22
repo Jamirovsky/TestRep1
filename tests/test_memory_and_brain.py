@@ -6,6 +6,7 @@ import pytest
 from tradebrain import brain as brain_module
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError, synthetic
+from tradebrain.luck import Line, LuckLine
 from tradebrain.memory import Memory
 from tradebrain.strategy import normalize, spec_id
 from tradebrain.workspace import Workspace
@@ -21,10 +22,10 @@ def test_memory_outlives_the_process(market):
     market.memory.close()
     reborn = Workspace(market.home)
     assert reborn.memory.lessons("sim") == lessons and reborn.memory.elites("sim") == elites
-    assert first["trials"] == len(reborn.memory.known("sim")) == 45
+    assert first["trials"] == len(reborn.memory.specs("sim")) == 45
     second = reborn.brain("sim", 2).research(generations=3, batch=15, exams=0)
     assert second["best_before"] == elites[0]["score"] and second["best_after"] >= second["best_before"]
-    assert len(reborn.memory.known("sim")) == 45 + second["trials"]  # nothing is ever tested twice
+    assert len(reborn.memory.specs("sim")) == 45 + second["trials"]  # nothing is ever tested twice
     assert len(reborn.memory.journal("sim")) == 2
     reborn.memory.close()
 
@@ -66,26 +67,31 @@ def test_holdout_opens_once_and_only_after_development_checks(market, monkeypatc
     assert brain.examine(strong["id"])["status"] == "validated" and len(calls) == 1
     assert brain.examine(weak["id"])["status"] == "rejected" and len(calls) == 1  # no second chance
 
-    # Every further look at the same holdout makes earlier passes less convincing.
-    for spec in CLASSICS[3:8] + [json.loads(json.dumps({**CLASSICS[1], "max_hold": h})) for h in range(2, 60)]:
-        brain.examine(market.add_strategy("sim", spec)["id"])
+    # Every further look at sealed data makes earlier passes less convincing.
+    monkeypatch.setattr(type(brain), "twin", lambda self, spec: None)
+    for hold in range(2, 60):
+        brain.examine(market.add_strategy("sim", {**CLASSICS[1], "max_hold": hold})["id"])
     assert market.memory.strategy(strong["id"], "sim")["status"] == "promising"
 
 
 def test_near_copies_do_not_use_up_looks(tmp_path, monkeypatch):
+    monkeypatch.setattr(LuckLine, "catch_up", lambda self, *a: Line(0.0, 1, 4))  # here, only likeness matters
+    monkeypatch.setattr(LuckLine, "line", lambda self: Line(0.0, 1, 4))
+
     def worst_overlap(folder):
         ws = Workspace(tmp_path / folder)
         ws.create("sim", [synthetic(f"S{i}", 40 + i, n=1500) for i in range(2)], "synthetic", "1d")
         monkeypatch.setattr(type(ws.lab("sim")), "dev_gates", lambda self, spec: [{"label": "x", "passed": True, "detail": ""}])
         for seed in (1, 2):
             research(ws, seed=seed, generations=4, batch=25, exams=3)
-        shown = [ws.lab("sim").develop(spec).returns for spec in ws.memory.opened("sim")]
+        shown = [ws.lab("sim").develop(spec).returns for spec in (o["spec"] for o in ws.memory.opened("sim"))]
         ws.memory.close()
         assert len(shown) >= 3
         return np.max(np.corrcoef(shown) - np.eye(len(shown)))
 
     assert worst_overlap("careful") <= brain_module.SAME_IDEA
     monkeypatch.setattr(brain_module, "SAME_IDEA", 2.0)
+    monkeypatch.setattr(brain_module, "COPY", 2.0)
     assert worst_overlap("careless") > 0.8
 
 
@@ -94,8 +100,9 @@ def test_failures_are_always_listed(market):
     market.memory.record_exam(failed, "sim", [], {"trades": 50, "sharpe": 0.1}, 0.3)
     for kind in range(150):  # plenty of better-looking kinds
         spec = normalize({"mode": "long", "entry": [{"block": "roc", "params": {"n": 10 + kind, "pct": 1}}], "max_hold": 5})
-        market.memory.record(spec, "sim", 2.0, "fresh", True)
-    market.memory.db.execute("UPDATE strategies SET niche = id")
+        sid = market.memory.record(spec, "sim", 2.0, "fresh", True)
+        market.memory.db.execute("UPDATE strategies SET niche = id WHERE id = ?", (sid,))
+        market.memory.archive("sim", sid)
     listed = market.memory.strategies("sim")
     assert len(listed) == 151 and [c["id"] for c in listed if c["status"] == "failed"] == [failed]
 
@@ -124,7 +131,7 @@ def test_interrupted_run_keeps_its_results(market):
             raise KeyboardInterrupt
     with pytest.raises(KeyboardInterrupt):
         research(market, on_progress=bail)
-    assert len(market.memory.known("sim")) == 30
+    assert len(market.memory.specs("sim")) == 30
     assert market.memory.runs("sim")[0]["state"] == "interrupted"
 
 

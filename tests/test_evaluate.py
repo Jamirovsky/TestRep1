@@ -48,6 +48,7 @@ def test_confidence_behaves():
 def test_verdict_weakens_with_every_look():
     assert verdict(40, 0.99, 1)[0] == "validated"
     assert verdict(40, 0.99, 10)[0] == "promising"
+    assert verdict(40, 0.85, 1)[0] == "promising" and verdict(40, 0.85, 14)[0] == "failed"  # one in 14 tries does that by luck
     assert verdict(40, 0.70, 1)[0] == "failed"
     assert verdict(3, 0.99, 1)[0] == "failed"
 

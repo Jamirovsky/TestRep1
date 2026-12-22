@@ -192,6 +192,13 @@ def niche(spec: dict) -> str:
     return f"{spec['mode']}: {' + '.join(families(spec))}"
 
 
+def design(spec: dict) -> str:
+    """The strategy with its numbers removed. Two strategies with one design differ only in settings."""
+    blocks = [",".join(sorted(c["block"] for c in spec[role])) for role in ("entry", "exit")]
+    risk = [spec["stop"]["kind"] if spec["stop"] else ""] + [k for k in ("take_atr", "max_hold", "vol_target") if spec[k]]
+    return "|".join([spec["mode"], *blocks, ",".join(risk)])
+
+
 def name(spec: dict) -> str:
     return f"{spec['mode'].capitalize()} {' + '.join(families(spec))} {spec_id(spec)[:4]}"
 

@@ -22,11 +22,13 @@ WARMUP = 252  # bars before the first trade, so slow indicators are ready
 FOLDS = 5
 SCORE_LIMIT = 3.0
 COMPLEXITY_PENALTY = 0.02
+MEASURED_LIMIT = 400  # strategies whose development behaviour is kept at hand
 MIN_DEV_TRADES = 30
 MIN_HOLDOUT_TRADES = 10
 MIN_NEIGHBOUR_SHARE = 0.5
 PROMISING_CONFIDENCE = 0.80
 VALIDATED_CONFIDENCE = 0.95
+EVEN_ODDS = 0.5  # after allowing for every look; below this, not even promising
 
 
 # ---------------------------------------------------------------- statistics
@@ -113,6 +115,11 @@ class Track:
             "to": iso(self.ts[-1]),
         }
 
+    def confidence(self) -> float:
+        """That the edge is real, both outright and without market exposure."""
+        _, own, floor = _split_beta(self.returns, self.market)
+        return min(confidence(self.returns), confidence(own, floor))
+
 
 def max_drawdown(r: np.ndarray) -> float:
     curve = np.concatenate([[1.0], np.cumprod(1 + r)])
@@ -128,6 +135,7 @@ class Lab:
         self.cost = cost_bps / 1e4
         self.borrow_annual = borrow_annual
         self.per_year = float(np.median([bars_per_year(b.ts) for b in bars]))
+        self._measured: dict[str, tuple[float, np.ndarray]] = {}
         self.dev = []
         for b in bars:
             cut = int(np.searchsorted(b.ts, holdout_start))
@@ -135,6 +143,7 @@ class Lab:
                 self.dev.append(b.head(cut))
         if not self.dev:
             raise SpecError(f"not enough history: a symbol needs over {WARMUP + 50} bars before the holdout")
+        self.dev_bars = len(np.unique(np.concatenate([b.ts[WARMUP:] for b in self.dev])))
 
     # -- running
 
@@ -187,6 +196,20 @@ class Lab:
     def dev_score(self, spec: dict, cost_multiple: float = 1.0) -> float:
         return self.score(spec, self.develop(spec, cost_multiple))
 
+    def measure(self, spec: dict) -> tuple[float, np.ndarray]:
+        """(score, shape) in development. The dot product of two shapes is how alike they behave, up to 1."""
+        sid = spec_id(spec)
+        found = self._measured.get(sid)
+        if found is None:
+            track = self.develop(spec)
+            shape = track.returns - track.returns.mean()
+            size = float(np.linalg.norm(shape))
+            found = self.score(spec, track), (shape / size if size > 1e-12 else shape * 0).astype(np.float32)
+            if len(self._measured) >= MEASURED_LIMIT:
+                self._measured.pop(list(self._measured)[0], None)
+            self._measured[sid] = found
+        return found
+
     # -- judging
 
     def dev_gates(self, spec: dict) -> list[dict]:
@@ -213,15 +236,14 @@ class Lab:
     def holdout_exam(self, spec: dict) -> tuple[dict, float]:
         """(metrics, raw confidence) on the sealed data. Every call is a look that must be counted."""
         track = self.holdout(spec)
-        _, own, floor = _split_beta(track.returns, track.market)
-        return track.metrics(), min(confidence(track.returns), confidence(own, floor))
+        return track.metrics(), track.confidence()
 
 
 def gate(label: str, passed: bool, detail: str) -> dict:
     return {"label": label, "passed": bool(passed), "detail": detail}
 
 
-def verdict(trades: int, raw: float, looks: int) -> tuple[str, float, list[dict]]:
+def verdict(trades: int, raw: float, looks: int, where: str = "at sealed data") -> tuple[str, float, list[dict]]:
     """(status, luck-adjusted confidence, gates) for a strategy whose holdout has been opened."""
     adjusted = luck_adjusted(raw, looks)
     gates = [
@@ -229,11 +251,11 @@ def verdict(trades: int, raw: float, looks: int) -> tuple[str, float, list[dict]
         gate("Edge on unseen data", raw >= PROMISING_CONFIDENCE,
              f"{raw:.0%} confidence, needs {PROMISING_CONFIDENCE:.0%}"),
         gate("Not explained by luck", adjusted >= VALIDATED_CONFIDENCE,
-             f"{adjusted:.0%} confidence after {looks} {'look' if looks == 1 else 'looks'} at this holdout, "
+             f"{adjusted:.0%} confidence after {looks} {'look' if looks == 1 else 'looks'} {where}, "
              f"needs {VALIDATED_CONFIDENCE:.0%}"),
     ]
-    if not (gates[0]["passed"] and gates[1]["passed"]):
-        return "failed", adjusted, gates
+    if not (gates[0]["passed"] and gates[1]["passed"] and adjusted >= EVEN_ODDS):
+        return "failed", adjusted, gates  # among this many tries, luck is the likelier explanation
     return ("validated" if gates[2]["passed"] else "promising"), adjusted, gates
 
 

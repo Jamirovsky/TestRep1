@@ -4,6 +4,11 @@ from tradebrain.data import synthetic
 from tradebrain.workspace import Workspace
 
 
+@pytest.fixture(autouse=True)
+def one_process(monkeypatch):
+    monkeypatch.setattr(Workspace, "luck_processes", 0)
+
+
 @pytest.fixture
 def ws(tmp_path):
     workspace = Workspace(tmp_path)

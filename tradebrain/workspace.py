@@ -16,7 +16,8 @@ import numpy as np
 from . import backtest, data
 from .brain import Brain
 from .data import Bars, DataError, iso
-from .evaluate import WARMUP, Lab, Track
+from .evaluate import WARMUP, Lab, Track, luck_adjusted
+from .luck import LuckLine
 from .memory import Memory
 from .strategy import BLOCKS, describe, normalize, signals
 
@@ -31,6 +32,7 @@ class Workspace:
 
     _labs: dict = {}
     _lock = threading.Lock()
+    luck_processes: int | None = None  # None: as many as the computer can spare; 0: no extra processes
 
     def __init__(self, home: str | Path | None = None):
         self.home = Path(home or os.environ.get("TRADEBRAIN_HOME") or "workspace").resolve()
@@ -86,7 +88,13 @@ class Workspace:
         u = self.universe(name)
         if u["source"] not in data.FETCHERS:
             raise DataError(f"{name!r} was not downloaded, so it cannot be refreshed; use `data append` with new CSV files")
-        return self._extend(u, data.fetch(u["source"], u["symbols"], u["interval"], u["fetch_from"]))
+        if u["source"] == "yahoo":  # dividends and splits rewrite the past, so all of it is fetched again
+            return self._extend(u, data.fetch("yahoo", u["symbols"], u["interval"], u["fetch_from"]))
+        longer = []
+        for symbol in u["symbols"]:
+            old = data.read_csv(self.folder(name) / f"{symbol}.csv", symbol)
+            longer.append(old.then(data.fetch(u["source"], [symbol], u["interval"], int(old.ts[-5]))[0]))
+        return self._extend(u, longer)
 
     def append(self, name: str, bars: list[Bars]) -> dict[str, int]:
         """Replace CSV-based histories with longer versions of the same series."""
@@ -125,7 +133,10 @@ class Workspace:
             return self._labs[key][1]
 
     def brain(self, name: str, seed: int | None = None) -> Brain:
-        return Brain(self.memory, self.lab(name), name, seed)
+        return Brain(self.memory, self.lab(name), name, seed, self.luck(name))
+
+    def luck(self, name: str) -> LuckLine:
+        return LuckLine(self.memory, self.home, name, self.luck_processes)
 
     # -- strategies
 
@@ -174,12 +185,12 @@ class Workspace:
         The account is a pure function of its start date and the market data, so there is no
         running state to corrupt, and refreshing twice changes nothing.
         """
-        out = []
-        for p in self.memory.papers():
+        out, papers = [], self.memory.papers()
+        for p in papers:
             lab, spec = self.lab(p["universe"]), json.loads(p["spec"])
             row = {k: p[k] for k in ("id", "strategy_id", "name", "universe", "capital")}
             row |= {"since": iso(p["start_ts"]), "stopped": iso(p["stop_ts"]) if p["stop_ts"] else None,
-                    "bars": 0, "equity": p["capital"], "return": 0.0, "market_return": 0.0, "max_drawdown": 0.0,
+                    "bars": 0, "equity": p["capital"], "return": 0.0, "market_return": 0.0, "max_drawdown": 0.0, "confidence": None,
                     "curve": None, "trades": [], "positions": []}
             stop = p["stop_ts"] or 1 << 62
             bars = [b.head(int(np.searchsorted(b.ts, stop, "right"))) for b in lab.full] if p["stop_ts"] else lab.full
@@ -190,6 +201,8 @@ class Workspace:
                 row |= {"bars": len(track.ts), "equity": p["capital"] * (1 + m["total_return"]), "return": m["total_return"],
                         "market_return": float(np.prod(1 + track.market) - 1), "max_drawdown": m["max_drawdown"],
                         "curve": curve(track), "trades": trade_list(track)[::-1]}
+                if len(track.ts) >= 60:  # clean evidence, discounted for every account ever opened
+                    row["confidence"] = luck_adjusted(track.confidence(), len(papers))
             if not p["stop_ts"]:
                 row["positions"] = positions(lab, spec, bars, starts)
             out.append(row)

@@ -26,11 +26,15 @@ def call(market):
 
     request.port = port
     yield request
-    app.job.stop.set()
-    if app.job.thread:
-        app.job.thread.join(30)
     app.shutdown()
     app.server_close()
+
+
+def finished(call):
+    deadline = time.time() + 30
+    while call("GET", "/api/research")[1]["active"] and time.time() < deadline:
+        time.sleep(0.05)
+    return call("GET", "/api/research")[1]
 
 
 def test_full_session(call):
@@ -42,12 +46,11 @@ def test_full_session(call):
     assert status == 200 and card["origin"] == "user"
     status, full = call("GET", f"/api/strategies/{card['id']}?universe=sim")
     assert status == 200 and full["holdout_curve"] is None and full["rules"]
-    assert call("POST", f"/api/strategies/{card['id']}/exam", {"universe": "sim"})[1]["status"] != "idea"
+    assert call("POST", f"/api/strategies/{card['id']}/exam", {"universe": "sim"})[0] == 200
+    assert finished(call)["stage"] == "finished"
+    assert call("GET", f"/api/strategies/{card['id']}?universe=sim")[1]["status"] != "idea"
     assert call("POST", "/api/research", {"universe": "sim", "generations": 2, "batch": 5, "exams": 0})[0] == 200
-    deadline = time.time() + 30
-    while call("GET", "/api/research")[1]["active"] and time.time() < deadline:
-        time.sleep(0.05)
-    job = call("GET", "/api/research")[1]
+    job = finished(call)
     assert job["stage"] == "finished" and job["trials"] == 10
     state = call("GET", "/api/brain?universe=sim")[1]
     assert state["journal"] and state["lessons"] and state["runs"][0]["trials"] == 10
@@ -60,12 +63,9 @@ def test_full_session(call):
 def test_only_one_run_at_a_time_and_it_can_be_stopped(call):
     big = {"universe": "sim", "generations": 500, "batch": 50}
     assert call("POST", "/api/research", big)[0] == 200
-    assert "already going" in call("POST", "/api/research", big)[1]["error"]
+    assert "already working" in call("POST", "/api/research", big)[1]["error"]
     call("POST", "/api/research/stop", {})
-    deadline = time.time() + 30
-    while call("GET", "/api/research")[1]["active"] and time.time() < deadline:
-        time.sleep(0.05)
-    assert call("GET", "/api/research")[1]["stage"] == "stopped"
+    assert finished(call)["stage"] == "stopped"
 
 
 def test_other_sites_cannot_drive_it(call):
@@ -92,3 +92,34 @@ def test_other_sites_cannot_drive_it(call):
 def test_bad_requests_get_clear_answers(call, method, path, body, code):
     status, answer = call(method, path, body)
     assert status == code and answer["error"]
+
+
+def test_autopilot_through_the_page(call, monkeypatch):
+    from tradebrain import autopilot
+    monkeypatch.setattr(autopilot, "FRONTIER", [])
+    monkeypatch.setattr(autopilot, "MIN_IDEAS", 60)
+    monkeypatch.setattr(autopilot, "IDEAS_PER_BAR", 0)
+    monkeypatch.setattr(autopilot, "STEP_IDEAS", 40)
+    first = call("GET", "/api/home")[1]
+    assert first["on"] is False and first["studies"][0]["stage"] == "studying" and first["allowed"]["add_markets"] is True
+    assert call("POST", "/api/hello", {})[1]["text"] and call("POST", "/api/hello", {})[1]["text"] is None  # greets once
+    assert call("POST", "/api/autopilot", {"add_markets": False})[0] == 200
+    assert call("GET", "/api/home")[1]["allowed"]["add_markets"] is False
+    for bad in ({"on": "yes"}, {"real_money": True}):
+        assert call("POST", "/api/autopilot", bad)[0] == 400
+
+    assert "Autopilot is on" in call("POST", "/api/say", {"text": "start"})[1]["text"]
+    deadline = time.time() + 60
+    while call("GET", "/api/home")[1]["now"].get("stage") != "rest" and time.time() < deadline:
+        time.sleep(0.1)
+    done = call("GET", "/api/home")[1]
+    assert done["now"]["stage"] == "rest" and done["now"]["until"] > time.time() and done["studies"][0]["stage"] == "done"
+    assert {"research", "settle", "rest"} <= {a["kind"] for a in done["activity"]}
+
+    # What you ask for goes first, even while the autopilot is on, and it carries on afterwards.
+    assert call("POST", "/api/research", {"universe": "sim", "generations": 1, "batch": 5, "exams": 0})[0] == 200
+    assert finished(call)["stage"] == "finished"
+    assert call("POST", "/api/say", {"text": "pause"})[1]["intent"] == "pause"
+    time.sleep(0.5)
+    assert call("GET", "/api/home")[1]["now"]["stage"] == "off"
+    assert call("POST", "/api/say", {"text": ""})[0] == 400

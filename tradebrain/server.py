@@ -10,12 +10,18 @@ import json
 import re
 import sys
 import threading
+import time
 import traceback
+from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 
 from . import data
+from .assistant import respond
+from .autopilot import ALLOWED, Autopilot, briefing, study
+from .memory import now
 from .strategy import MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET
 from .workspace import Workspace, vocabulary
 
@@ -23,35 +29,83 @@ MAX_BODY = 64 * 1024
 LIMITS = {"generations": (1, 500), "batch": (1, 500), "exams": (0, 20)}
 
 
-class Research:
-    """The one research run the server may have going, in a background thread."""
+class Worker:
+    """The one thread that does the heavy work: what you ask for first, the autopilot otherwise.
+
+    The autopilot steps aside as soon as you ask for something; its results so far are kept.
+    """
 
     def __init__(self, home):
-        self.home, self.lock, self.stop = home, threading.Lock(), threading.Event()
-        self.thread: threading.Thread | None = None
-        self.status: dict = {"active": False}
+        self.home, self.wake = home, threading.Condition()
+        self.job: tuple | None = None  # what you asked for: (function, universe, focus)
+        self.status: dict = {"active": False}  # of what you asked for
+        self.autopilot: dict = {"stage": "idle"}  # what the autopilot is doing
+        self.closing = self.cancel = self.interrupt = False
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
 
-    def start(self, universe: str, focus: str | None, **settings) -> None:
-        with self.lock:
-            if self.thread and self.thread.is_alive():
-                raise ValueError("a research run is already going; wait for it or stop it first")
-            self.stop.clear()
+    # -- called by requests
+
+    def ask(self, universe: str, focus: str | None, work) -> None:
+        with self.wake:
+            if self.status["active"]:
+                raise ValueError("I am already working on something you asked for; wait for it or stop it first")
+            self.cancel, self.interrupt = False, True
             self.status = {"active": True, "universe": universe, "focus": focus, "stage": "starting"}
-            self.thread = threading.Thread(target=self._work, args=(universe, focus, settings), daemon=True)
-            self.thread.start()
+            self.job = (work, universe, focus)
+            self.wake.notify_all()
 
-    def _work(self, universe, focus, settings) -> None:
-        workspace = Workspace(self.home)
+    def nudge(self) -> None:
+        """Settings changed: drop the current step and think again."""
+        with self.wake:
+            self.interrupt = True
+            self.wake.notify_all()
+
+    def close(self) -> None:
+        self.closing = self.cancel = True
+        self.nudge()
+        self.thread.join(30)
+
+    # -- the thread
+
+    def _loop(self) -> None:
+        pause = 0.0
+        while not self.closing:
+            with self.wake:
+                if self.job is None and not self.interrupt and pause > 0:
+                    self.wake.wait(min(pause, 3600))
+                job, self.job, self.interrupt = self.job, None, False
+            if self.closing:
+                return
+            workspace = Workspace(self.home)
+            try:
+                pause = self._ask_for(workspace, *job) if job else self._autopilot(workspace)
+            finally:
+                workspace.memory.close()
+
+    def _ask_for(self, workspace, work, universe, focus) -> float:
         try:
-            summary = workspace.brain(universe).research(
-                focus=focus, on_progress=lambda p: self.status.update(p), should_stop=self.stop.is_set, **settings)
-            self.status = {**self.status, "active": False, "stage": summary["state"], "run_id": summary["run_id"],
-                           "examined": [{k: c[k] for k in ("id", "name", "status")} for c in summary["examined"]]}
+            done = work(workspace, lambda p: self.status.update(p), lambda: self.cancel)
+            self.status = {**self.status, "active": False, **done}
         except Exception as err:
             traceback.print_exc()
             self.status = {**self.status, "active": False, "stage": "error", "error": str(err)}
-        finally:
-            workspace.memory.close()
+        return 0
+
+    def _autopilot(self, workspace) -> float:
+        if not workspace.memory.setting("autopilot", False):
+            self.autopilot = {"stage": "off"}
+            return 3600
+        pilot = Autopilot(workspace, lambda: self.interrupt or self.closing, lambda p: self.autopilot.update(p))
+        try:
+            self.autopilot = {"stage": "thinking"}
+            action = pilot.step()
+        except Exception as err:
+            traceback.print_exc()
+            workspace.memory.log("error", None, "Something broke while I was working.", f"{err}. I will try again in a few minutes.")
+            self.autopilot = {"stage": "error", "why": str(err)}
+            return 300
+        return max(1.0, action.detail["until"] - time.time()) if action.kind == "rest" else 0
 
 
 def whole(body: dict, key: str, default: int) -> int:
@@ -105,14 +159,65 @@ def brain_state(ws, job, query, body):
 def start_research(ws, job, query, body):
     universe = ws.universe(text(body, "universe", 40))["name"]
     focus = ws.memory.find(text(body, "focus", 10)) if body.get("focus") else None
-    job.start(universe, focus, generations=whole(body, "generations", 20), batch=whole(body, "batch", 40),
-              exams=whole(body, "exams", 1 if focus else 3))
+    settings = {"generations": whole(body, "generations", 20), "batch": whole(body, "batch", 40),
+                "exams": whole(body, "exams", 1 if focus else 3)}
+
+    def work(own, on_progress, should_stop):
+        s = own.brain(universe).research(focus=focus, on_progress=on_progress, should_stop=should_stop, **settings)
+        return {"stage": s["state"], "run_id": s["run_id"], "examined": [{k: c[k] for k in ("id", "name", "status")} for c in s["examined"]]}
+
+    job.ask(universe, focus, work)
+    return job.status
+
+
+def start_exam(ws, job, query, body, sid):
+    universe, sid = ws.universe(text(body, "universe", 40))["name"], ws.memory.find(sid)
+
+    def work(own, on_progress, should_stop):
+        card = own.brain(universe).examine(sid, on_progress, should_stop)
+        return {"stage": "stopped" if card["status"] == "idea" else "finished"}
+
+    job.ask(universe, None, work)
     return job.status
 
 
 def stop_research(ws, job, query, body):
-    job.stop.set()
+    job.cancel = True
     return job.status
+
+
+def home(ws, job, query, body):
+    memory = ws.memory
+    return {"on": memory.setting("autopilot", False), "now": job.autopilot, "asked": job.status,
+            "allowed": {**ALLOWED, **(memory.setting("allowed") or {})}, "taste": memory.setting("taste") or {}, "focus": memory.setting("focus"),
+            "studies": [asdict(study(ws, u)) for u in memory.universes()], "activity": memory.activity(25), "messages": memory.messages(30),
+            "reality": memory.reality()}
+
+
+def set_autopilot(ws, job, query, body):
+    if not set(body) <= {"on", *ALLOWED} or not all(isinstance(v, bool) for v in body.values()):
+        raise ValueError(f"send true or false for any of: on, {', '.join(ALLOWED)}")
+    if "on" in body:
+        ws.memory.set("autopilot", body["on"])
+    ws.memory.set("allowed", {**(ws.memory.setting("allowed") or {}), **{k: v for k, v in body.items() if k != "on"}})
+    job.nudge()
+    return {"ok": True}
+
+
+def say(ws, job, query, body):
+    return respond(ws, text(body, "text", 1000), job.nudge)
+
+
+def hello(ws, job, query, body):
+    """The owner is here. After an absence, open with a briefing."""
+    seen, ago = ws.memory.setting("seen_at"), datetime.now(timezone.utc) - timedelta(minutes=30)
+    if seen and datetime.fromisoformat(seen.replace("Z", "+00:00")) > ago:
+        ws.memory.set("seen_at", now())
+        return {"text": None}
+    words = briefing(ws, seen)
+    ws.memory.set("seen_at", now())
+    ws.memory.say("brain", words)
+    return {"text": words}
 
 
 def add_note(ws, job, query, body):
@@ -141,8 +246,11 @@ ROUTES = [(method, re.compile(pattern), fn) for method, pattern, fn in [
     ("GET", r"/api/strategies", lambda ws, job, q, b: ws.memory.strategies(ws.universe(q.get("universe", ""))["name"])),
     ("POST", r"/api/strategies", lambda ws, job, q, b: ws.add_strategy(text(b, "universe", 40), b.get("spec"))),
     ("GET", rf"/api/strategies/{ID}", lambda ws, job, q, b, sid: ws.inspect(ws.memory.find(sid), q.get("universe", ""))),
-    ("POST", rf"/api/strategies/{ID}/exam",
-     lambda ws, job, q, b, sid: ws.brain(text(b, "universe", 40)).examine(ws.memory.find(sid))),
+    ("POST", rf"/api/strategies/{ID}/exam", start_exam),
+    ("GET", r"/api/home", home),
+    ("POST", r"/api/autopilot", set_autopilot),
+    ("POST", r"/api/say", say),
+    ("POST", r"/api/hello", hello),
     ("GET", r"/api/brain", brain_state),
     ("POST", r"/api/journal", add_note),
     ("GET", r"/api/research", lambda ws, job, q, b: job.status),
@@ -233,7 +341,11 @@ class App(ThreadingHTTPServer):
 
     def __init__(self, home, port: int):
         super().__init__(("127.0.0.1", port), Handler)
-        self.home, self.job = home, Research(home)
+        self.home, self.job = home, Worker(home)
+
+    def server_close(self) -> None:
+        super().server_close()
+        self.job.close()
 
 
 def serve(home, port: int) -> None:
@@ -244,5 +356,4 @@ def serve(home, port: int) -> None:
     except KeyboardInterrupt:
         print("\nStopped. Everything learned is saved.")
     finally:
-        app.job.stop.set()
         app.server_close()

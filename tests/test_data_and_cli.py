@@ -58,6 +58,18 @@ def test_binance_pages_and_drops_the_unfinished_bar(monkeypatch):
     assert len(bars) == 1009 and len(asked) == 2 and "startTime=1000001" in asked[1]
 
 
+def test_updating_crypto_downloads_only_what_is_new(ws, monkeypatch):
+    whole, asked = synthetic("BTCUSDT", 1, n=900), []
+    fetch = lambda upto: lambda source, symbols, interval, start: [asked.append(start) or data.Bars("BTCUSDT", *(
+        getattr(whole, k)[:upto][whole.ts[:upto] >= start] for k in ("ts", *data.FIELDS)))]
+    monkeypatch.setattr(data, "fetch", fetch(890))
+    ws.fetch("coins", "binance", ["BTCUSDT"], "1d", "2000-01-01")
+    assert ws.update("coins") == {"BTCUSDT": 0}
+    monkeypatch.setattr(data, "fetch", fetch(900))
+    assert ws.update("coins") == {"BTCUSDT": 10} and asked[-1] >= whole.ts[880]
+    np.testing.assert_allclose(ws.lab("coins").full[0].close, whole.close, rtol=1e-6)
+
+
 @pytest.mark.parametrize("source, symbols, interval", [("yahoo", ["../x"], "1d"), ("yahoo", ["SPY"], "1h"), ("nasa", ["SPY"], "1d")])
 def test_fetch_checks_its_arguments_before_calling_out(monkeypatch, source, symbols, interval):
     monkeypatch.setattr(data, "_get_json", lambda url: pytest.fail("should not download"))

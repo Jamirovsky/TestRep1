@@ -44,6 +44,11 @@ class Bars:
         """The first n bars as an independent object: nothing later can be reached from it."""
         return Bars(self.symbol, *(getattr(self, k)[:n].copy() for k in ("ts", *FIELDS)))
 
+    def then(self, newer: "Bars") -> "Bars":
+        """This history, continued with whatever comes after it in `newer`."""
+        late = newer.ts > self.ts[-1]
+        return Bars(self.symbol, *(np.concatenate([getattr(self, k), getattr(newer, k)[late]]) for k in ("ts", *FIELDS))).check()
+
     def check(self) -> "Bars":
         n = len(self.ts)
         if n < 2:
