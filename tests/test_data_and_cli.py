@@ -1,0 +1,89 @@
+import json
+
+import numpy as np
+import pytest
+
+from tradebrain import data
+from tradebrain.cli import main
+from tradebrain.data import DataError, read_csv, synthetic, write_csv
+
+
+def test_csv_round_trip(tmp_path):
+    bars = synthetic("S", 1, n=100)
+    write_csv(bars, tmp_path / "S.csv")
+    back = read_csv(tmp_path / "S.csv")
+    for k in ("ts", "open", "high", "low", "close", "volume"):
+        np.testing.assert_array_equal(getattr(back, k), getattr(bars, k))
+
+
+@pytest.mark.parametrize("content, complaint", [
+    ("a,b\n1,2\n", "needs date"),
+    ("date,open,high,low,close\n", "no rows"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,x\n", "line 2"),
+    ("date,open,high,low,close\nsoon,1,1,1,1\n", "unreadable date"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-01,1,1,1,1\n", "unique"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,1,1,1,-1\n", "positive"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,1,1,1,nan\n", "positive"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,5,2,1,4\n", "high/low"),
+])
+def test_bad_csv_is_refused_with_a_reason(tmp_path, content, complaint):
+    path = tmp_path / "X.csv"
+    path.write_text(content)
+    with pytest.raises(DataError, match=complaint):
+        read_csv(path)
+
+
+def test_yahoo_adjusts_prices_and_drops_the_bar_still_trading(monkeypatch):
+    day, now = 86400, 1_700_000_000
+    ts = [now - 2 * day, now - day, now - 3600]
+    reply = {"chart": {"result": [{
+        "meta": {"gmtoffset": 0, "currentTradingPeriod": {"regular": {"start": now - 3600, "end": now + 3600}}}, "timestamp": ts,
+        "indicators": {"quote": [{"open": [100, 50, 51], "high": [102, 52, 52], "low": [98, 48, 50], "close": [100, 50, 51],
+                                  "volume": [1, 2, 3]}], "adjclose": [{"adjclose": [50, 50, 51]}]}}]}}
+    monkeypatch.setattr(data, "_get_json", lambda url: reply)
+    monkeypatch.setattr(data.time, "time", lambda: now)
+    bars = data.fetch_yahoo("X", "1d", 0)
+    assert list(bars.close) == [50, 50] and list(bars.high) == [51, 52]
+    monkeypatch.setattr(data.time, "time", lambda: now + 7200)
+    assert len(data.fetch_yahoo("X", "1d", 0)) == 3
+
+
+def test_binance_pages_and_drops_the_unfinished_bar(monkeypatch):
+    kline = lambda i: [i * 1000, "1", "2", "0.5", "1.5", "10", i * 1000 + 999]
+    pages = [[kline(i) for i in range(1, 1001)], [kline(i) for i in range(1001, 1011)]]
+    asked = []
+    monkeypatch.setattr(data, "_get_json", lambda url: asked.append(url) or pages[len(asked) - 1])
+    monkeypatch.setattr(data.time, "time", lambda: 1010.5)
+    bars = data.fetch_binance("BTCUSDT", "1h", 1)
+    assert len(bars) == 1009 and len(asked) == 2 and "startTime=1000001" in asked[1]
+
+
+@pytest.mark.parametrize("source, symbols, interval", [("yahoo", ["../x"], "1d"), ("yahoo", ["SPY"], "1h"), ("nasa", ["SPY"], "1d")])
+def test_fetch_checks_its_arguments_before_calling_out(monkeypatch, source, symbols, interval):
+    monkeypatch.setattr(data, "_get_json", lambda url: pytest.fail("should not download"))
+    with pytest.raises(DataError):
+        data.fetch(source, symbols, interval, 0)
+
+
+def test_command_line_end_to_end(tmp_path, capsys):
+    def run(*args, code=0):
+        assert main(["--home", str(tmp_path / "home"), *args]) == code
+        out = capsys.readouterr()
+        return out.out if code == 0 else out.err
+
+    for i in range(2):
+        write_csv(synthetic(f"S{i}", i, n=900), tmp_path / f"S{i}.csv")
+    assert "Holdout sealed from" in run("data", "import", "mine", str(tmp_path / "S0.csv"), str(tmp_path / "S1.csv"))
+    assert "Run 1 on mine" in run("research", "-u", "mine", "--generations", "2", "--batch", "10", "--seed", "1")
+    listing = run("list", "-u", "mine")
+    sid = listing.splitlines()[2].split()[0]
+    assert "Enter" in run("show", sid)
+    spec = json.loads(run("show", sid, "--json"))
+    (tmp_path / "s.json").write_text(json.dumps(spec))
+    assert sid in run("add", str(tmp_path / "s.json"), "-u", "mine")
+    assert "opened" in run("paper", "start", sid, "-u", "mine")
+    assert "equity 10,000.00" in run("paper", "status")
+    assert "score vs average" in run("lessons", "-u", "mine")
+    assert "remember this" in run("journal", "-u", "mine", "--note", "remember this")
+    assert "no universe 'nope'" in run("list", "-u", "nope", code=1)
+    assert "no strategy" in run("show", "ffffffffff", code=1)
