@@ -44,7 +44,8 @@ FRONTIER = [
     ("us-sectors", "yahoo", ["XLK", "XLF", "XLE", "XLV", "XLI", "XLP", "XLU", "XLY", "XLB"], "2002-01-01", "US stock sectors"),
     ("crypto-majors", "binance", ["BTCUSDT", "ETHUSDT", "BNBUSDT", "LTCUSDT"], "2017-08-01", "large cryptocurrencies"),
     ("countries", "yahoo", ["EWJ", "EWG", "EWU", "EWC", "EWA", "EWZ", "EWH", "EWW"], "2002-01-01", "country stock funds"),
-    ("currencies", "yahoo", ["EURUSD=X", "GBPUSD=X", "AUDUSD=X", "JPY=X", "CAD=X", "CHF=X"], "2006-06-01", "major currencies"),
+    # Funds, because Yahoo's own exchange rates contain jumps that never happened.
+    ("currencies", "yahoo", ["FXE", "FXB", "FXY", "FXA", "FXC", "FXF"], "2007-03-01", "currency funds"),
     ("commodities", "yahoo", ["GLD", "SLV", "USO", "DBA", "DBB", "UNG"], "2007-06-01", "commodity funds"),
 ]
 

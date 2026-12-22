@@ -62,8 +62,10 @@ class Bars:
             raise DataError(f"{self.symbol}: volume must be zero or more")
         # Vendors round adjusted prices, so repair hairline violations and refuse real ones.
         top, bottom = np.maximum(self.open, self.close), np.minimum(self.open, self.close)
-        if np.any(self.high < top * 0.98) or np.any(self.low > bottom * 1.02):
-            raise DataError(f"{self.symbol}: high/low do not contain open/close")
+        wrong = np.flatnonzero((self.high < top * 0.98) | (self.low > bottom * 1.02))
+        if len(wrong):
+            raise DataError(f"{self.symbol}: the prices for {iso(self.ts[wrong[0]])} contradict each other "
+                            "(high/low do not contain open/close), so this data cannot be trusted")
         self.high, self.low = np.maximum(self.high, top), np.minimum(self.low, bottom)
         return self
 
