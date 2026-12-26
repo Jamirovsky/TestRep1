@@ -105,6 +105,8 @@ def test_o_spread_e_medido_por_quarto_de_hora():
     falso = SimpleNamespace(COPY_TICKS_INFO=1, copy_ticks_from=ticks, symbol_info=lambda s: info(point=1e-5))
     dia = mt5._spread_dos_ticks(falso, "GBPUSD", barras_mt5(1.0, 0))
     assert dia[4:8] == pytest.approx([45] * 4) and dia[0] == pytest.approx(2) and dia[20:24] == [None] * 4
+    falso.copy_ticks_from = lambda s, t, *a: np.array([(t, 1.0, 1.00049), (t + 9, 1.0, 1.00001), (t + 20, 1.0, 1.00001)], dtype=[("time", int), ("bid", float), ("ask", float)])
+    assert mt5._spread_dos_ticks(falso, "EURUSD", barras_mt5(1.0, 0))[4] == pytest.approx(49)  # o primeiro tick é o que se paga
     c = mt5.custos(info(point=1e-5), barras_mt5(1.0, 0), 0.1, dia)
     assert c["pior_hora"] == "01:00" and c["spread_day"][4] == pytest.approx(4.5) and c["spread_day"][20] == pytest.approx(0.2)
     assert c["other_bps"] == pytest.approx(0.02 + 0.1) and c["fill_bps"] == pytest.approx(0.12 + 0.1)

@@ -173,7 +173,7 @@ def simbolos() -> list[str]:
 def _barras(mt5, simbolo: str, intervalo: str, quantas: int):
     info = mt5.symbol_info(simbolo)
     if info is None or not (info.visible or mt5.symbol_select(simbolo, True)):
-        raise DataError(f"a corretora não tem {simbolo}")
+        raise DataError(f"a corretora não tem {simbolo}" if mt5.terminal_info() else "a ligação ao MT5 caiu a meio; o terminal foi fechado?")
     for tentativa in range(6):  # a primeira leitura pode só mandar descarregar o histórico
         r = mt5.copy_rates_from_pos(simbolo, _periodo(mt5, intervalo), 1, quantas)  # 1: salta a barra por fechar
         if r is not None and len(r) > 1 and (len(r) >= quantas or tentativa >= 2):
@@ -197,11 +197,13 @@ def buscar(simbolo: str, intervalo: str, desde: int) -> Bars:
 
 
 def _spread_dos_ticks(mt5, simbolo: str, r) -> list[float | None]:
-    """O spread mediano, em pontos, nos primeiros 5 minutos de cada quarto de hora do dia, nos últimos 15 dias úteis.
+    """O spread em pontos no começo de cada quarto de hora do dia: a mediana dos últimos 10 dias úteis.
+
+    Em cada dia conta o maior entre o do primeiro tick, que é quando uma ordem na abertura executa, e o mediano dos 5 minutos seguintes.
 
     À volta da mudança do dia o spread pode ser dezenas de vezes maior, e é nessa altura que muitas ideias parecem boas demais.
     """
-    dias = [d for d in np.unique(r["time"] // 86400) if (d + 3) % 7 < 5][-15:]
+    dias = [d for d in np.unique(r["time"] // 86400) if (d + 3) % 7 < 5][-10:]
     ponto, medidos = mt5.symbol_info(simbolo).point, [[] for _ in range(96)]
     for dia in dias:
         for q in range(96):
@@ -211,7 +213,8 @@ def _spread_dos_ticks(mt5, simbolo: str, r) -> list[float | None]:
                 continue
             bons = ticks[(ticks["time"] < t + 300) & (ticks["bid"] > 0) & (ticks["ask"] >= ticks["bid"])]
             if len(bons):
-                medidos[q].append(float(np.median(bons["ask"] - bons["bid"])) / ponto)
+                largura = bons["ask"] - bons["bid"]
+                medidos[q].append(float(max(largura[0], np.median(largura))) / ponto)
     return [float(np.median(m)) if len(m) >= 3 else None for m in medidos]
 
 

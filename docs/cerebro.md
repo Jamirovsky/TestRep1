@@ -46,7 +46,7 @@ O formato está em [catalogo.md](catalogo.md). As fichas com `spec` são testada
 ## O que ele faz, por ordem
 
 1. **Preços.** Busca um grupo de pares num timeframe e guarda os custos de cada par. Os últimos 25% ficam selados.
-2. **Inventar e testar.** Começa pelas estratégias clássicas e pelo catálogo, e depois muda, junta e simplifica as melhores. A decisão é no fecho de uma barra e a execução na abertura da seguinte. Se o stop e o alvo cabem na mesma barra, conta o stop. O spread cobrado é o de cada quarto de hora do dia, medido nos ticks dos últimos 15 dias úteis, porque à volta da mudança do dia é muito maior.
+2. **Inventar e testar.** Começa pelas estratégias clássicas e pelo catálogo, e depois muda, junta e simplifica as melhores. A decisão é no fecho de uma barra e a execução na abertura da seguinte. Se o stop e o alvo cabem na mesma barra, conta o stop. O spread cobrado é o de cada quarto de hora do dia, medido nos ticks dos últimos 10 dias úteis, a contar com o do primeiro tick, porque à volta da mudança do dia é muito maior.
 3. **Medir a sorte.** Repete a procura em quatro cópias do mercado onde uma moeda decide se cada barra sobe ou desce. A melhor pontuação que lá aparece é a linha da sorte.
 4. **Otimizar.** Só as que passam essa linha. Escolhe o centro de uma zona estável, e não o pico, e mostra o walk-forward e o Monte Carlo. Cada combinação conta como mais uma tentativa.
 5. **Exame.** Uma única vez nos dados selados, com desconto por cada estratégia que já lá olhou.
