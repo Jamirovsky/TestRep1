@@ -196,21 +196,42 @@ def buscar(simbolo: str, intervalo: str, desde: int) -> Bars:
     return Bars(simbolo, *(getattr(b, c)[min(k, len(b) - 2):] for c in ("ts", *data.FIELDS)))
 
 
-def custos(info, r, comissao_bps: float = 0.0) -> dict:
+def _spread_dos_ticks(mt5, simbolo: str, r) -> float | None:
+    """O spread mediano, em pontos, em 20 momentos espalhados pelos últimos dez dias de barras."""
+    recentes = r["time"][r["time"] > r["time"][-1] - 10 * 86400]
+    medidos = []
+    for t in recentes[np.linspace(0, len(recentes) - 1, 20).astype(int)]:
+        ticks = mt5.copy_ticks_from(simbolo, int(t), 300, mt5.COPY_TICKS_INFO)
+        if ticks is not None and len(ticks):
+            bons = ticks[(ticks["bid"] > 0) & (ticks["ask"] >= ticks["bid"])]
+            if len(bons):
+                medidos.append(float(np.median(bons["ask"] - bons["bid"])))
+    return float(np.median(medidos)) / mt5.symbol_info(simbolo).point if medidos else None
+
+
+def custos(info, r, comissao_bps: float = 0.0, spread_ticks: float | None = None) -> dict:
     """O que esta corretora cobra: meio spread, derrapagem e comissão por execução, e swap por ano."""
     preco, ponto = float(np.median(r["close"][-2000:])), info.point
-    vistos = r["spread"][-5000:]
-    vistos = vistos[vistos > 0]
-    spread = max(float(np.median(vistos)) if len(vistos) else 0.0, 0.0 if len(vistos) else float(info.spread))
-    contrato = info.trade_contract_size or 1.0
+    # A barra guarda o spread mais baixo que teve, muitas vezes 0. Conta o maior entre as barras e os ticks, e nunca menos de 1 ponto.
+    vistos = float(np.median(r["spread"][-5000:]))
+    if spread_ticks is None and vistos == 0:
+        vistos = float(info.spread)
+    spread = max(vistos, spread_ticks or 0.0, 1.0)
+
+    # Quanto vale um lote, na moeda em que o swap vem.
+    lote = (info.trade_contract_size or 1.0) * preco
+    em_base = info.trade_contract_size or 1.0
+    par = info.currency_base != info.currency_profit  # num índice em USD a base também é USD, e o lote vale o contrato vezes o preço
+    deposito = preco * info.trade_tick_value / info.trade_tick_size if info.trade_tick_size and info.trade_tick_value else lote
+    por_lote = {2: em_base if par else lote, 3: em_base if par and info.currency_margin == info.currency_base else lote, 4: deposito}
 
     def por_ano(swap: float) -> float:
-        custo = {0: 0.0, 1: -swap * ponto / preco * 365, 2: -swap / contrato * 365, 3: -swap / (contrato * preco) * 365,
-                 4: -swap / (contrato * preco) * 365, 5: -swap / 100, 6: -swap / 100}.get(info.swap_mode, SWAP_DESCONHECIDO)
+        custo = (0.0 if info.swap_mode == 0 else -swap * ponto / preco * 365 if info.swap_mode == 1 else -swap / 100 if info.swap_mode in (5, 6)
+                 else -swap / por_lote[info.swap_mode] * 365 if info.swap_mode in por_lote else SWAP_DESCONHECIDO)
         return round(max(custo, 0.0), 5)  # um swap a favor não conta: a corretora pode tirá-lo
 
     return {"fill_bps": round((spread * ponto * (0.5 + DERRAPAGEM)) / preco * 1e4 + comissao_bps, 4), "long_annual": por_ano(info.swap_long),
-            "short_annual": por_ano(info.swap_short), "spread_pontos": spread, "preco": preco, "digitos": info.digits}
+            "short_annual": por_ano(info.swap_short), "spread_pontos": round(spread, 2), "preco": preco, "digitos": info.digits}
 
 
 def mercado(nomes: list[str], intervalo: str, comissao_bps: float = 0.0) -> tuple[list[Bars], dict]:
@@ -220,7 +241,7 @@ def mercado(nomes: list[str], intervalo: str, comissao_bps: float = 0.0) -> tupl
         for simbolo in encontrar(nomes, [s.name for s in mt5.symbols_get() or ()]).values():
             r = _barras(mt5, simbolo, intervalo, BARRAS[intervalo])
             barras.append(para_barras(simbolo, r))
-            cobra[simbolo] = custos(mt5.symbol_info(simbolo), r, comissao_bps)
+            cobra[simbolo] = custos(mt5.symbol_info(simbolo), r, comissao_bps, _spread_dos_ticks(mt5, simbolo, r))
     if not barras:
         raise DataError(f"a corretora não tem nenhum destes símbolos: {', '.join(nomes)}")
     return barras, cobra

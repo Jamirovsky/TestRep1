@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -75,12 +76,48 @@ def test_a_otimizacao_so_ve_desenvolvimento_e_conta_as_tentativas(of):
     assert of.memory.ideas("demo-H1") == antes + r["testadas"] - 1
 
 
+def info(**mais):
+    return SimpleNamespace(**{"point": 0.01, "spread": 30, "trade_contract_size": 100, "swap_mode": 1, "swap_long": -40.0, "swap_short": 12.0, "digits": 2,
+                              "currency_base": "XAU", "currency_profit": "USD", "currency_margin": "XAU", "trade_tick_value": 0.9, "trade_tick_size": 0.01} | mais)
+
+
+def barras_mt5(preco, spread):
+    r = np.zeros(3000, dtype=[("time", int), ("close", float), ("spread", int)])
+    r["time"], r["close"], r["spread"] = np.arange(3000) * 3600, preco, spread
+    return r
+
+
+def test_spread_quando_as_barras_trazem_zeros():
+    r = barras_mt5(1.0, 0)
+    r["spread"][::25] = 17  # como no EURUSD da Capital Point: quase todas a 0 e umas poucas a 17
+    par = info(point=1e-5, currency_base="EUR", currency_margin="EUR")
+    assert mt5.custos(par, r, 0, 1.0)["spread_pontos"] == 1
+    assert mt5.custos(par, r, 0, None)["spread_pontos"] == 30  # sem ticks, o spread de agora
+    assert mt5.custos(info(), barras_mt5(4000.0, 5), 0, 7.0)["spread_pontos"] == 7
+
+
+def test_o_spread_dos_ticks_e_lido_em_varios_dias():
+    ticks = np.array([(1.0, 1.00002), (0.0, 1.0)], dtype=[("bid", float), ("ask", float)])
+    falso = SimpleNamespace(COPY_TICKS_INFO=1, copy_ticks_from=lambda *a: ticks, symbol_info=lambda s: info(point=1e-5))
+    assert mt5._spread_dos_ticks(falso, "EURUSD", barras_mt5(1.0, 0)) == pytest.approx(2)
+    falso.copy_ticks_from = lambda *a: None
+    assert mt5._spread_dos_ticks(falso, "EURUSD", barras_mt5(1.0, 0)) is None
+
+
+@pytest.mark.parametrize("modo, mais, preco, swap, anual", [
+    (2, {"trade_contract_size": 1, "currency_base": "USD", "currency_margin": "USD"}, 7000.0, -2.036, 2.036 * 365 / 7000),  # índice
+    (2, {"trade_contract_size": 100_000, "currency_base": "EUR", "currency_margin": "EUR"}, 1.1, -10.0, 10 * 365 / 100_000),  # par de moedas
+    (3, {"trade_contract_size": 1, "currency_base": "USD", "currency_margin": "USD"}, 45_000.0, -12.0, 12 * 365 / 45_000),
+    (4, {"trade_contract_size": 100_000, "currency_base": "USD", "currency_margin": "USD", "trade_tick_value": 0.6, "trade_tick_size": 0.001},
+     150.0, -9.0, 9 * 365 / 90_000),  # USDJPY numa conta em EUR: um lote vale 90 000 EUR
+])
+def test_swap_em_cada_moeda(modo, mais, preco, swap, anual):
+    c = mt5.custos(info(swap_mode=modo, swap_long=swap, **mais), barras_mt5(preco, 5))
+    assert c["long_annual"] == pytest.approx(anual, abs=1e-5)
+
+
 def test_o_mercado_paga_o_que_a_corretora_cobra(of):
-    class Info:
-        point, spread, trade_contract_size, swap_mode, swap_long, swap_short, digits = 0.01, 30, 100, 1, -40.0, 12.0, 2
-    r = np.zeros(3000, dtype=[("close", float), ("spread", int)])
-    r["close"], r["spread"] = 2000.0, 20
-    c = mt5.custos(Info, r, 0.5)
+    c = mt5.custos(info(), barras_mt5(2000.0, 20), 0.5)
     assert c["fill_bps"] == pytest.approx(20 * 0.01 * 0.6 / 2000 * 1e4 + 0.5)
     assert c["long_annual"] == pytest.approx(0.4 / 2000 * 365, abs=1e-5) and c["short_annual"] == 0  # swap a favor não conta
     mercado_inventado(of, barras=6000)
