@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import http.client
 import json
 import re
 import time
@@ -155,7 +156,7 @@ def _get_json(url: str):
         except urllib.error.HTTPError as err:
             if err.code not in (429, 500, 502, 503, 504) or attempt == 3:
                 raise DataError(f"download refused (HTTP {err.code}): {url}") from None
-        except (urllib.error.URLError, TimeoutError) as err:
+        except (OSError, http.client.HTTPException, ValueError) as err:  # no connection, cut off halfway, or not JSON
             if attempt == 3:
                 raise DataError(f"download failed ({err}): {url}") from None
         time.sleep(2**attempt)

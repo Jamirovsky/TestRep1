@@ -1,3 +1,5 @@
+import http.client
+import io
 import json
 
 import numpy as np
@@ -56,6 +58,22 @@ def test_binance_pages_and_drops_the_unfinished_bar(monkeypatch):
     monkeypatch.setattr(data.time, "time", lambda: 1010.5)
     bars = data.fetch_binance("BTCUSDT", "1h", 1)
     assert len(bars) == 1009 and len(asked) == 2 and "startTime=1000001" in asked[1]
+
+
+@pytest.mark.parametrize("trouble", [ConnectionResetError("reset"), http.client.IncompleteRead(b"{"), None])
+def test_a_download_cut_off_halfway_is_tried_again_then_reported(monkeypatch, trouble):
+    class Reply(io.BytesIO):
+        def read(self, *args):
+            if trouble:
+                raise trouble
+            return super().read(*args)
+
+    replies = [Reply(b"<html>") for _ in range(4)]
+    monkeypatch.setattr(data.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(data.urllib.request, "urlopen", lambda *args, **kw: replies.pop())
+    with pytest.raises(DataError, match="download failed"):
+        data._get_json("https://example.com")
+    assert not replies
 
 
 def test_updating_crypto_downloads_only_what_is_new(ws, monkeypatch):
