@@ -85,6 +85,12 @@ def _session(bars: Bars, side: int, start: int, hours: int) -> np.ndarray:
     return (bars.ts // 3600 % 24 - start) % 24 < hours
 
 
+def _noise_over(bars: Bars, side: int, days: int, k: float) -> np.ndarray:
+    """An exit for trades opened by noise_area. Side is the way price must have come back."""
+    band, vwap = ind(bars, "noise_band", days, k, -side), ind(bars, "us_vwap")
+    return side * bars.close > side * (np.maximum(band, vwap) if side < 0 else np.minimum(band, vwap))
+
+
 BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("sma_side", "trend", "Price vs moving average", {"n": [10, 20, 50, 100, 150, 200]},
           lambda b, s, n: _above(b.close, ind(b, "sma", n), s),
@@ -139,6 +145,11 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("hour_range", "breakout", "Break of an hourly range", {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8]},
           lambda b, s, start, hours: _above(b.close, ind(b, "hour_range", start, hours, s), s),
           lambda s, start, hours: f"close breaks the {_word(s, 'high', 'low')} set between {start:02d}:00 and {start + hours:02d}:00, broker time"),
+    Block("noise_area", "breakout", "Beyond the New York noise area", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]},
+          lambda b, s, days, k: _above(b.close, ind(b, "noise_band", days, k, s), s),
+          lambda s, days, k: f"in the New York session, close is {_word(s, 'above', 'below')} {k:g}x its usual move by that time over {days} sessions"),
+    Block("noise_over", "breakout", "Back in the New York noise area", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]}, _noise_over,
+          lambda s, days, k: f"in the New York session, close is back {_word(s, 'above', 'below')} the session VWAP or the {k:g}x, {days}-session noise band"),
     Block("stoch", "reversion", "Stochastic extreme", {"n": [5, 8, 14, 21], "level": [10, 20, 30]},
           lambda b, s, n, level: (ind(b, "stoch", n) < level) if s > 0 else (ind(b, "stoch", n) > 100 - level),
           lambda s, n, level: f"Stochastic({n}) is {_word(s, f'under {level:g}', f'over {100 - level:g}')}"),
@@ -158,7 +169,7 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
           lambda s, k: f"close is {f'over {k:g} ATR ' if k else ''}{_word(s, 'above', 'below')} the day's volume-weighted average"),
 ]}
 
-INTRADAY = ("session", "open_range", "hour_range", "vwap")  # blocks that mean nothing on daily bars
+INTRADAY = ("session", "open_range", "hour_range", "noise_area", "noise_over", "vwap")  # blocks that mean nothing on daily bars
 
 EXIT_BLOCKS = [k for k, b in BLOCKS.items() if b.directional]
 

@@ -1,10 +1,13 @@
 import copy
 import json
 
+import numpy as np
 import pytest
 
 from tradebrain.brain import CLASSICS
+from tradebrain.data import Bars, synthetic
 from tradebrain.evaluate import neighbours
+from tradebrain.indicators import ind
 from tradebrain.strategy import BLOCKS, SpecError, describe, normalize, spec_id
 
 GOOD = {"mode": "long", "entry": [{"block": "sma_side", "params": {"n": 200}}, {"block": "rsi", "params": {"n": 2, "level": 10}}],
@@ -74,3 +77,20 @@ def test_optional_fields_leave_older_strategies_alone():
     assert "breakeven" not in normalize(change(stop=None, breakeven=1.0))  # there is no stop to move
     clocked = normalize(change(exit=[], max_hold=None, exit_hour=21))
     assert clocked["exit_hour"] == 21 and "21:00" in describe(clocked)["Exit when"]
+
+
+def test_noise_area_uses_only_past_sessions():
+    raw = synthetic("X", 8, n=4000)
+    ts = np.array([1800 * i for i in range(6000) if i // 48 % 7 < 5 and i % 48 not in (0, 47)][:4000])
+    b = Bars("X", ts, raw.open, raw.high, raw.low, raw.close, raw.volume)
+    day, minute = b.ts // 86400, b.ts // 60 % 1440
+    i = 3000 + int(np.argmax(minute[3000:] == 18 * 60))
+    session = lambda d: np.flatnonzero((day == d) & (minute >= 990) & (minute < 1380))
+    past = [d for d in np.unique(day) if d < day[i]][-5:]
+    usual = np.mean([abs(b.close[session(d)][minute[session(d)] == 1080][0] / b.open[session(d)[0]] - 1) for d in past])
+    today, yesterday = b.open[session(day[i])[0]], b.close[session(past[-1])[-1]]
+    assert ind(b, "noise_band", 5, 1.5, 1)[i] == pytest.approx(max(today, yesterday) * (1 + 1.5 * usual))
+    assert ind(b, "noise_band", 5, 1.5, -1)[i] == pytest.approx(min(today, yesterday) * (1 - 1.5 * usual))
+    assert np.isnan(ind(b, "noise_band", 5, 1.5, 1)[minute < 990]).all()
+    for name, args in (("noise_band", (5, 1.0, 1)), ("us_vwap", ())):
+        np.testing.assert_allclose(ind(b.head(i + 1), name, *args), ind(b, name, *args)[:i + 1])

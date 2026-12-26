@@ -50,6 +50,8 @@ BLOCOS = {
     "day_break": ("Rutura de dias anteriores", lambda s, days: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} " + ("do dia anterior" if days == 1 else f"dos {days} dias anteriores")),
     "open_range": ("Rutura da abertura", lambda s, bars: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} " + ("da primeira barra do dia" if bars == 1 else f"das primeiras {bars} barras do dia")),
     "hour_range": ("Rutura de um intervalo de horas", lambda s, start, hours: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h (hora da corretora)"),
+    "noise_area": ("Fora do ruído de Nova Iorque", lambda s, days, k: f"na sessão de Nova Iorque, o fecho está {_l(s, 'acima', 'abaixo')} de {_n(k)} vezes o movimento normal a essa hora (média de {days} sessões)"),
+    "noise_over": ("De volta ao ruído de Nova Iorque", lambda s, days, k: f"na sessão de Nova Iorque, o fecho volta para {_l(s, 'cima', 'baixo')} do VWAP da sessão ou da banda de ruído ({_n(k)} vezes, {days} sessões)"),
     "stoch": ("Estocástico extremo", lambda s, n, level: f"o Estocástico({n}) está {_l(s, f'abaixo de {_n(level)}', f'acima de {_n(100 - level)}')}"),
     "engulf": ("Barra envolvente", lambda s, body: f"uma barra de {_l(s, 'subida', 'descida')} envolve a anterior (corpo {_n(body)} vezes maior)"),
     "squeeze": ("Bandas apertadas", lambda s, n, pct: f"as bandas de {n} barras estão entre as {pct}% mais estreitas das últimas 100"),

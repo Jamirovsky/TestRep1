@@ -279,6 +279,59 @@ bool B_hour_range(const int s,const int i,const int start,const int hours)
    return(de>=0 && Passa(R[i].close,Extremo(s,de,ate),s));
   }
 
+// sessão de Nova Iorque (9h30 às 16h) num relógio de corretora 7 horas à frente
+int Minuto(const int i) { return((int)(((long)R[i].time/60)%1440)); }
+
+bool NaSessao(const int i) { return(Minuto(i)>=990 && Minuto(i)<1380); }
+
+int AbreSessao(const int i)
+  {
+   int de=i;
+   for(int k=i;k>=0 && Dia(k)==Dia(i);k--) if(NaSessao(k)) de=k;
+   return(de);
+  }
+
+double BandaRuido(const int lado,const int i,const int days,const double k)
+  {
+   if(!NaSessao(i)) return(NADA);
+   int abre=AbreSessao(i),antes=abre-1,vistas=0;
+   while(antes>=0 && !NaSessao(antes)) antes--;
+   if(antes<0) return(NADA);
+   double soma=0;
+   for(int j=abre-1;j>=0 && vistas<days;j--)
+      if(Minuto(j)==Minuto(i))
+        {
+         soma+=MathAbs(R[j].close/R[AbreSessao(j)].open-1);
+         vistas++;
+        }
+   if(vistas<days) return(NADA);
+   double base=(lado>0 ? MathMax(R[abre].open,R[antes].close) : MathMin(R[abre].open,R[antes].close));
+   return(base*(1+lado*k*soma/days));
+  }
+
+double VwapSessao(const int i)
+  {
+   double soma=0,peso=0;
+   for(int j=AbreSessao(i);j<=i;j++)
+     {
+      double v=(R[j].tick_volume>0 ? (double)R[j].tick_volume : 0.000000001);
+      soma+=(R[j].high+R[j].low+R[j].close)/3*v;
+      peso+=v;
+     }
+   return(soma/peso);
+  }
+
+bool B_noise_area(const int s,const int i,const int days,const double k)
+  { return(Passa(R[i].close,BandaRuido(s,i,days,k),s)); }
+
+bool B_noise_over(const int s,const int i,const int days,const double k)
+  {
+   double banda=BandaRuido(-s,i,days,k);
+   if(!Ha(banda)) return(false);
+   double vwap=VwapSessao(i);
+   return(Passa(R[i].close,s<0 ? MathMax(banda,vwap) : MathMin(banda,vwap),s));
+  }
+
 bool B_stoch(const int s,const int i,const int n,const double level)
   {
    if(i<n-1) return(false);

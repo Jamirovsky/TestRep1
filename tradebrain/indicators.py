@@ -181,6 +181,50 @@ def _vwap(b):
     return since_open(typical * weight) / since_open(weight)
 
 
+US_OPEN, US_CLOSE = 16 * 60 + 30, 23 * 60  # New York's 9:30 and 16:00 on a broker clock that runs 7 hours ahead all year
+
+
+def _us_session(b):
+    """(bars inside the New York cash session, first of them each day, which session each belongs to, minute of the day)"""
+    minute = b.ts // 60 % 1440
+    bars = np.flatnonzero((minute >= US_OPEN) & (minute < US_CLOSE))
+    day = b.ts[bars] // DAY
+    new = np.concatenate([[True], day[1:] != day[:-1]])[:len(bars)]
+    return bars, np.flatnonzero(new), np.cumsum(new) - 1, minute[bars]
+
+
+def _noise_band(b, days, k, side):
+    """How far price usually strays from the New York open by this time of day, above (side=1) or below (side=-1).
+
+    The band starts from the open or yesterday's close, whichever is further out, so a gap counts as noise.
+    """
+    out = np.full(len(b), np.nan)
+    bars, first, which, minute = _us_session(b)
+    if not len(bars):
+        return out
+    opened, close = b.open[bars][first], b.close[bars]
+    before = np.concatenate([[np.nan], close[first[1:] - 1]])
+    start = np.maximum(opened, before) if side > 0 else np.minimum(opened, before)
+    strayed, usual = np.abs(close / opened[which] - 1), np.full(len(bars), np.nan)
+    for m in np.unique(minute):  # the same time of day, on the sessions before this one
+        at = np.flatnonzero(minute == m)
+        if len(at) > days:
+            usual[at] = _shift(_windowed(strayed[at], days, lambda w: w.mean(axis=1)), 1)
+    out[bars] = start[which] * (1 + side * k * usual)
+    return out
+
+
+def _us_vwap(b):
+    """Volume-weighted average price since the New York open."""
+    out = np.full(len(b), np.nan)
+    bars, first, which, _ = _us_session(b)
+    if len(bars):
+        weight = np.where(b.volume > 0, b.volume, 1e-9)[bars]
+        worth, total = np.cumsum(((b.high + b.low + b.close) / 3)[bars] * weight), np.cumsum(weight)
+        out[bars] = (worth - np.concatenate([[0.0], worth])[first][which]) / (total - np.concatenate([[0.0], total])[first][which])
+    return out
+
+
 def _supertrend(b, n, k):
     """1 while the trailing ATR band says up, -1 while it says down."""
     atr, middle = ind(b, "atr", n), (b.high + b.low) / 2
@@ -218,7 +262,7 @@ _TABLE = {
     "di": _directional, "adx": _adx, "prior_high": _prior_high, "prior_low": _prior_low, "zscore": _zscore,
     "close_location": _close_location, "vol_rank": _vol_rank, "volume_ratio": _volume_ratio,
     "realized_vol": _realized_vol, "day_extreme": _day_extreme, "open_range": _open_range, "hour_range": _hour_range, "supertrend": _supertrend,
-    "stoch": _stoch, "vwap": _vwap, "width_rank": _width_rank,
+    "stoch": _stoch, "vwap": _vwap, "width_rank": _width_rank, "noise_band": _noise_band, "us_vwap": _us_vwap,
 }
 
 
