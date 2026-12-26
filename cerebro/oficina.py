@@ -73,7 +73,8 @@ class Oficina(Workspace):
 
     def __init__(self, home=None):
         super().__init__(home)
-        mt5.usar((self.memory.setting("mt5") or {}).get("pasta"))
+        guardado = self.memory.setting("mt5") or {}
+        mt5.usar(guardado.get("pasta"), guardado.get("so_ler", False))
 
     def catalogo(self) -> list[dict]:
         return catalogo.ler(self.caminho_catalogo())

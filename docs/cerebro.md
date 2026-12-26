@@ -25,7 +25,15 @@ cerebro abrir
 
 O primeiro comando copia os programas de uma instalação para uma pasta nova. Não copia contas nem senhas. No segundo entras tu na conta demo e guardas a senha. Essa primeira abertura também cria a biblioteca `MQL5\Include`, sem a qual os EAs não compilam. Depois, em Definições, põe a comissão da corretora: o spread e o swap são lidos do MT5, a comissão não.
 
-O cérebro recusa contas reais e recusa qualquer pasta que ele não tenha preparado, para não tocar nos terminais onde há robôs.
+Em alternativa, pode ler os preços de um MT5 teu que já esteja aberto numa conta demo:
+
+```
+cerebro mt5 ler "C:\Program Files\Capital Point Trading MT5 Terminal"
+```
+
+Desse só lê: não o abre, não o fecha e não corre lá o testador, que obrigaria a fechá-lo e pararia os robôs. Pode acrescentar à Observação do Mercado os símbolos que lá faltem.
+
+O cérebro recusa contas reais e recusa qualquer outra pasta que ele não tenha preparado.
 
 ## Trazer a base de estratégias
 

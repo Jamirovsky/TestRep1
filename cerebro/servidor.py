@@ -220,13 +220,13 @@ def parar_conta(of, job, q, corpo, n):
 
 def ver_mt5(of, job, q, corpo):
     guardado = of.memory.setting("mt5") or {}
-    return {"pasta": guardado.get("pasta"), "comissao_bps": guardado.get("comissao_bps", 0.0), "estado": of.memory.setting("mt5_estado")}
+    return {"pasta": guardado.get("pasta"), "so_ler": guardado.get("so_ler", False), "comissao_bps": guardado.get("comissao_bps", 0.0), "estado": of.memory.setting("mt5_estado")}
 
 
 def definir_mt5(of, job, q, corpo):
     guardado = of.memory.setting("mt5") or {}
-    if corpo.get("pasta"):
-        guardado["pasta"] = str(mt5.verificar(text(corpo, "pasta", 260)))
+    if corpo.get("pasta") and corpo["pasta"] != guardado.get("pasta"):  # um MT5 do dono só se autoriza na linha de comandos
+        guardado |= {"pasta": str(mt5.verificar(text(corpo, "pasta", 260))), "so_ler": False}
     if "comissao_bps" in corpo:
         c = corpo["comissao_bps"]
         if isinstance(c, bool) or not isinstance(c, (int, float)) or not 0 <= c <= 100:

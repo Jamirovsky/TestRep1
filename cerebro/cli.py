@@ -46,7 +46,7 @@ def cmd_correr(a):
 def cmd_mt5_preparar(a):
     destino = mt5.preparar(a.origem, a.destino)
     of = Oficina(a.pasta)
-    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(destino)})
+    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(destino), "so_ler": False})
     print(f"Criei {destino}, só para o cérebro. As contas e senhas não foram copiadas.\n"
           f"Abre-o uma vez com:  \"{destino / 'terminal64.exe'}\" /portable\ne entra na tua conta DEMO da Capital Point, com a opção de guardar a senha.")
 
@@ -54,8 +54,15 @@ def cmd_mt5_preparar(a):
 def cmd_mt5_usar(a):
     destino = mt5.verificar(a.destino)
     of = Oficina(a.pasta)
-    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(destino)})
+    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(destino), "so_ler": False})
     print(f"O cérebro passa a usar {destino}.")
+
+
+def cmd_mt5_ler(a):
+    pasta = mt5.existe(a.pasta_mt5)
+    of = Oficina(a.pasta)
+    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(pasta), "so_ler": True})
+    print(f"O cérebro passa a ler os preços de {pasta}, enquanto estiver aberto. Não o abre, não o fecha e não corre lá testes.")
 
 
 def cmd_mt5_estado(a):
@@ -91,6 +98,8 @@ def main(argv=None) -> int:
     p.add_argument("origem", type=Path, help="uma instalação do MT5 da corretora; só é lida")
     p.add_argument("destino", type=Path)
     junta(m, "usar", cmd_mt5_usar, "usa um MT5 já preparado").add_argument("destino", type=Path)
+    p = junta(m, "ler", cmd_mt5_ler, "lê os preços de um MT5 teu que já esteja aberto, sem mexer nele")
+    p.add_argument("pasta_mt5", type=Path, metavar="pasta")
     junta(m, "estado", cmd_mt5_estado, "verifica a ligação")
     a = topo.parse_args(argv)
     try:

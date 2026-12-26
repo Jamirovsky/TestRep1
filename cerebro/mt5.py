@@ -1,8 +1,9 @@
 """Ligação ao MetaTrader 5: preços, custos reais da corretora e testes no testador.
 
 Regra de segurança: o cérebro só abre uma instalação do MT5 que seja dele. Essa pasta é criada por
-`cerebro mt5 preparar` e leva um ficheiro de marca; qualquer outra é recusada, para nunca mexer num
-terminal com robôs a correr. Este módulo lê preços e corre o testador. Não envia ordens.
+`cerebro mt5 preparar` e leva um ficheiro de marca. A única exceção é um terminal que o dono autorize com
+`cerebro mt5 ler`: desse só lê preços, e só enquanto estiver aberto. Nunca o abre, fecha nem usa para testes.
+Este módulo não envia ordens.
 """
 
 from __future__ import annotations
@@ -33,15 +34,21 @@ DERRAPAGEM = 0.1  # parte do spread somada a cada execução
 SWAP_DESCONHECIDO = 0.03
 _trinco = threading.RLock()  # um pedido de cada vez ao terminal
 _pasta: Path | None = None
+_so_ler = False  # o terminal é do dono e pode ter robôs: só preços
 
 
 # ---------------------------------------------------------------- a instalação própria
 
 
-def verificar(pasta: str | Path) -> Path:
+def existe(pasta: str | Path) -> Path:
     pasta = Path(pasta)
     if not (pasta / "terminal64.exe").exists():
         raise DataError(f"não há nenhum terminal64.exe em {pasta}")
+    return pasta
+
+
+def verificar(pasta: str | Path) -> Path:
+    pasta = existe(pasta)
     if not (pasta / MARCA).exists():
         raise DataError(f"{pasta} não é o MT5 do cérebro. Cria um com `cerebro mt5 preparar`, para não mexer nos teus robôs")
     return pasta
@@ -68,16 +75,16 @@ def preparar(origem: str | Path, destino: str | Path) -> Path:
     return destino
 
 
-def usar(pasta: str | Path | None) -> None:
-    """Diz de que instalação vêm os preços."""
-    global _pasta
-    _pasta = Path(pasta) if pasta else None
+def usar(pasta: str | Path | None, so_ler: bool = False) -> None:
+    """Diz de que instalação vêm os preços, e se é um terminal do dono, só para ler."""
+    global _pasta, _so_ler
+    _pasta, _so_ler = Path(pasta) if pasta else None, bool(so_ler)
 
 
 def pasta_atual() -> Path:
     if _pasta is None:
         raise DataError("ainda não escolheste o MT5 do cérebro (Definições, ou `cerebro mt5 preparar`)")
-    return verificar(_pasta)
+    return existe(_pasta) if _so_ler else verificar(_pasta)
 
 
 # ---------------------------------------------------------------- o processo do terminal
@@ -125,14 +132,16 @@ def ligado():
     mt5 = _modulo()
     with _trinco:
         pasta = pasta_atual()
-        if not mt5.initialize(path=str(pasta / "terminal64.exe"), portable=True, timeout=120_000):
-            raise DataError(f"o MT5 não respondeu ({mt5.last_error()[1]}). Abre {pasta / 'terminal64.exe'} e inicia sessão na conta demo")
+        if _so_ler and _meu_processo(pasta) is None:  # initialize() abriria o terminal
+            raise DataError(f"o MT5 de {pasta} está fechado. Abre-o tu; o cérebro não o abre")
+        if not mt5.initialize(path=str(pasta / "terminal64.exe"), timeout=120_000, **({} if _so_ler else {"portable": True})):
+            raise DataError(f"o MT5 não respondeu ({mt5.last_error()[1]}). Confirma que {pasta / 'terminal64.exe'} está aberto, com sessão na conta demo")
         try:
             conta = mt5.account_info()
             if conta is None:
-                raise DataError("o MT5 do cérebro não tem sessão iniciada. Entra com a tua conta demo da Capital Point")
+                raise DataError("este MT5 não tem sessão iniciada. Entra com a tua conta demo da Capital Point")
             if conta.trade_mode == mt5.ACCOUNT_TRADE_MODE_REAL:
-                raise DataError("o MT5 do cérebro está numa conta real. Muda para uma conta demo")
+                raise DataError("este MT5 está numa conta real. Muda para uma conta demo")
             yield mt5
         finally:
             mt5.shutdown()
@@ -162,7 +171,8 @@ def simbolos() -> list[str]:
 
 
 def _barras(mt5, simbolo: str, intervalo: str, quantas: int):
-    if not mt5.symbol_select(simbolo, True):
+    info = mt5.symbol_info(simbolo)
+    if info is None or not (info.visible or mt5.symbol_select(simbolo, True)):
         raise DataError(f"a corretora não tem {simbolo}")
     for tentativa in range(6):  # a primeira leitura pode só mandar descarregar o histórico
         r = mt5.copy_rates_from_pos(simbolo, _periodo(mt5, intervalo), 1, quantas)  # 1: salta a barra por fechar
@@ -222,7 +232,7 @@ def estado() -> dict:
         with ligado() as mt5:
             conta = mt5.account_info()
             return {"ligado": True, "corretora": conta.company, "servidor": conta.server, "demo": True, "moeda": conta.currency,
-                    "pasta": str(_pasta), "texto": f"Ligado a {conta.server} (demo)"}
+                    "pasta": str(_pasta), "so_ler": _so_ler, "texto": f"Ligado a {conta.server} (demo{', só para ler preços' if _so_ler else ''})"}
     except DataError as erro:
         return {"ligado": False, "pasta": str(_pasta) if _pasta else None, "texto": str(erro)}
 
@@ -259,6 +269,8 @@ def configuracao(ea: str, simbolo: str, intervalo: str, de: int, ate: int, depos
 def testar(spec: dict, simbolo: str, intervalo: str, de: int, ate: int, por_ano: float, deposito: float = 10_000, moeda: str = "USD") -> dict:
     """Corre a estratégia no testador do MT5, no terminal do cérebro, e devolve o que lá aconteceu."""
     from tradebrain.strategy import normalize, spec_id
+    if _so_ler:
+        raise DataError("o testador obriga a fechar o MT5, e este é só para ler, por causa dos teus robôs. Para testar é preciso o MT5 do cérebro")
     _modulo()
     with _trinco:
         pasta, ea = pasta_atual(), ficheiro(spec, simbolo, intervalo)

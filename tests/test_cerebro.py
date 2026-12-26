@@ -106,6 +106,31 @@ def test_so_abre_o_mt5_do_cerebro(tmp_path):
         mt5.preparar(robos, meu)
 
 
+def test_um_mt5_do_dono_so_e_lido_e_so_se_estiver_aberto(tmp_path, monkeypatch):
+    (tmp_path / "terminal64.exe").write_text("x")
+    chamadas = []
+
+    class Falso:
+        ACCOUNT_TRADE_MODE_REAL = 2
+        initialize = staticmethod(lambda **k: chamadas.append(k) or True)
+        shutdown = staticmethod(lambda: None)
+        account_info = staticmethod(lambda: type("Conta", (), {"trade_mode": 0, "company": "c", "server": "s", "currency": "EUR"}))
+
+    monkeypatch.setattr(mt5, "_modulo", lambda: Falso)
+    monkeypatch.setattr(mt5, "_abertos", lambda: [])
+    mt5.usar(tmp_path, True)
+    try:
+        assert "fechado" in mt5.estado()["texto"] and not chamadas  # não o abre
+        with pytest.raises(DataError, match="só para ler"):
+            mt5.testar(CLASSICS[2], "EURUSD", "1h", 0, 86400, 6000)
+        monkeypatch.setattr(mt5, "_abertos", lambda: [(7, str((tmp_path / "terminal64.exe").resolve()))])
+        assert mt5.estado()["ligado"] and "portable" not in chamadas[0]
+        mt5.usar(tmp_path)
+        assert "não é o MT5 do cérebro" in mt5.estado()["texto"] and len(chamadas) == 1
+    finally:
+        mt5.usar(None)
+
+
 def test_o_modulo_do_mt5_nao_envia_ordens():
     fonte = open(mt5.__file__, encoding="utf-8").read()
     assert "order_send" not in fonte and "order_check" not in fonte
