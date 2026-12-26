@@ -7,7 +7,8 @@ Fill rules, chosen to be pessimistic wherever daily bars are ambiguous:
   - every fill pays `cost` (commission + slippage) on its notional; shorts also pay borrow, and
     longs pay `carry_long` where holding is financed (CFDs);
   - with `spread`, prices are bids: longs buy at the ask, shorts buy back at the ask, and a short's
-    stop is set off by the ask, all at the spread of that time of day.
+    stop is set off by the ask, all at the spread of that time of day;
+  - with a closing hour, an order still waiting when that hour comes is dropped, not left for the next day.
 """
 
 from __future__ import annotations
@@ -64,7 +65,9 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
     exits = {1: np.flatnonzero(sig.exit_long), -1: np.flatnonzero(sig.exit_short)}
     stop, take, max_hold = spec["stop"], spec["take_atr"], spec["max_hold"]
     exit_hour, breakeven = spec.get("exit_hour"), spec.get("breakeven")
-    closing = [] if exit_hour is None else np.flatnonzero(np.diff((bars.ts - exit_hour * 3600) // 86400)) + 1
+    closing = np.zeros(0, dtype=int) if exit_hour is None else np.flatnonzero(np.diff((bars.ts - exit_hour * 3600) // 86400)) + 1
+    shut = np.zeros(n + 1, dtype=bool)  # the closing hour came before this bar opened: too late to act on the last one
+    shut[closing] = True
     needs_atr = stop is not None or take is not None
     cash, cursor, filled = 1.0, start - 1, 0
 
@@ -74,7 +77,7 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
             break
         decided = entries[k]
         i, side, size, atr = decided + 1, int(sig.entry[decided]), sig.size[decided], sig.atr[decided]
-        if not np.isfinite(size) or (needs_atr and not np.isfinite(atr)):
+        if shut[i] or not np.isfinite(size) or (needs_atr and not np.isfinite(atr)):
             cursor = decided + 1
             continue
         equity[filled:i] = cash

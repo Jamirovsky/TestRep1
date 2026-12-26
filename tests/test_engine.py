@@ -30,7 +30,9 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
                 held = None
         if held is None and t >= max(start, 1) and sig.entry[t - 1]:
             size, atr = sig.size[t - 1], sig.atr[t - 1]
-            if np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
+            late = spec.get("exit_hour") is not None and any(
+                x % 86400 == spec["exit_hour"] * 3600 for x in range(int(bars.ts[t - 1]) + 3600, int(bars.ts[t]) + 1, 3600))
+            if not late and np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
                 side, units, before = int(sig.entry[t - 1]), cash * size / o, cash
                 value = lambda p, days, side=side, units=units, before=before, size=size, o=o: (
                     before - before * size * cost + side * units * (p - o) - (before * size * borrow * days if side < 0 else 0))
@@ -94,7 +96,7 @@ def test_matches_slow_engine(seed):
             traded += len(closed)
             reasons |= {t.reason for t in fast.trades}
     assert traded > 2000
-    assert reasons == {"signal", "time", "stop", "target", "hour", "open"}
+    assert reasons == {"signal", "time", "stop", "target", "open"}
 
 
 @pytest.mark.parametrize("seed", [1, 2])

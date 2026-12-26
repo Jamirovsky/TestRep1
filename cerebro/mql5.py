@@ -507,6 +507,8 @@ void OnTick()
      }
    if(bilhete>0 || !Ha(atr[T-1]))
       return;
+   if(HoraDeFecho>=0 && Turno(barra)>Turno(R[T-1].time))
+      return;                                   // a hora de fecho chegou antes de a ordem poder entrar
    bool compra=(__COMPRA__) && Entra(1) && !Sai(1);
    bool vende=(__VENDE__) && Entra(-1) && !Sai(-1);
    if(compra!=vende)
