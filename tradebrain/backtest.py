@@ -63,6 +63,8 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
     entries = np.flatnonzero(sig.entry)
     exits = {1: np.flatnonzero(sig.exit_long), -1: np.flatnonzero(sig.exit_short)}
     stop, take, max_hold = spec["stop"], spec["take_atr"], spec["max_hold"]
+    exit_hour, breakeven = spec.get("exit_hour"), spec.get("breakeven")
+    closing = [] if exit_hour is None else np.flatnonzero(np.diff((bars.ts - exit_hour * 3600) // 86400)) + 1
     needs_atr = stop is not None or take is not None
     cash, cursor, filled = 1.0, start - 1, 0
 
@@ -80,24 +82,30 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
         out_open, out_high, out_low = (opens, highs, lows) if side > 0 else (ask_open, ask_high, ask_low)  # what an exit gets
         units = cash * size / price
 
-        # The planned exit: first exit signal while holding, or the time limit.
+        # The planned exit: first exit signal while holding, the time limit, or the closing hour.
         after = exits[side]
         k = np.searchsorted(after, i)
         planned, reason = (after[k] + 1, "signal") if k < len(after) else (n, "")
         if max_hold and i + max_hold <= planned:
             planned, reason = i + max_hold, "time"
+        k = np.searchsorted(closing, i, "right")
+        if k < len(closing) and closing[k] < planned:
+            planned, reason = closing[k], "hour"
         last = min(planned, n)
 
         # An earlier stop or target inside bars i..last-1.
         out, out_price = planned, out_open[planned] if planned < n else closes[-1]
         hit_stop = hit_take = n
         if stop is not None:
+            best = highs[i:last] if side > 0 else -lows[i:last]  # the best price before each bar, times side
+            best = np.maximum.accumulate(np.concatenate([[side * price], best[:-1]]))
             if stop["kind"] == "trail":
-                best = highs[i:last] if side > 0 else -lows[i:last]
-                best = np.maximum.accumulate(np.concatenate([[side * price], best[:-1]]))
                 level = side * best - side * stop["atr"] * atr
             else:
                 level = np.full(last - i, price - side * stop["atr"] * atr)
+            if breakeven is not None:
+                safe = best >= side * price + breakeven * atr
+                level = np.where(safe, side * np.maximum(side * level, side * price), level)
             touched = np.flatnonzero(lows[i:last] <= level if side > 0 else out_high[i:last] >= level)
             if len(touched):
                 hit_stop = i + touched[0]

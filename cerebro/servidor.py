@@ -12,7 +12,7 @@ from dataclasses import asdict
 
 from tradebrain.data import iso
 from tradebrain.server import App, Handler, Worker, text
-from tradebrain.strategy import BLOCKS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET, spec_id
+from tradebrain.strategy import BLOCKS, BREAKEVEN, EXIT_HOUR, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET, spec_id
 
 from . import mql5, mt5, pt
 from .motor import GRUPOS, PERMITIDO, Motor, estudo, nome_mercado
@@ -197,7 +197,7 @@ def sugerir(of, job, q, corpo):
 
 def vocabulario(of, job, q, corpo):
     return {"blocos": pt.vocabulario(), "modos": MODES, "stops": STOP_KINDS, "stop_atr": STOP_ATR, "alvo_atr": TAKE_ATR, "max_barras": MAX_HOLD,
-            "volatilidade": VOL_TARGET, "max_entrada": MAX_ENTRY, "max_saida": MAX_EXIT, "familias": pt.FAMILIAS}
+            "volatilidade": VOL_TARGET, "hora_saida": EXIT_HOUR, "empate": BREAKEVEN, "max_entrada": MAX_ENTRY, "max_saida": MAX_EXIT, "familias": pt.FAMILIAS}
 
 
 def ver_catalogo(of, job, q, corpo):

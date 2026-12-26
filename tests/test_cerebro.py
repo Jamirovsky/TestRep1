@@ -159,8 +159,10 @@ def test_so_ha_ea_de_quem_passou_no_exame(of):
 def test_avisos_dizem_porque_desconfiar():
     def pista(ganhos, hora, retornos):
         ops = [Trade(1, i, i + 1, 1.0, 1.0, 1.0, g, "time") for i, g in enumerate(ganhos)]
-        ts = 86400 * np.arange(len(ganhos) + 1) + hora * 3600
-        return SimpleNamespace(results={"A": SimpleNamespace(trades=ops)}, stamps={"A": ts}, by_symbol={k: (r, r) for k, r in retornos.items()})
+        ts = 86400 * np.arange(500) + hora * 3600
+        falta = np.delete(np.arange(500), [40, 90, 300])  # o segundo par tem barras em falta, como nos preços reais
+        return SimpleNamespace(results={"A": SimpleNamespace(trades=ops)}, stamps={"A": ts, "B": ts[falta]},
+                               by_symbol={"A": (None, retornos["A"]), "B": (None, retornos["B"][falta])})
     ruido = np.random.default_rng(1).normal(size=(2, 500))
     mau = pista([0.1] * 5 + [-0.01] * 30, 1, {"A": ruido[0], "B": ruido[0] + 0.1 * ruido[1]})
     dia = [1.0] * 4 + [50.0] * 4 + [1.0] * 88

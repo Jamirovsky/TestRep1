@@ -22,7 +22,8 @@ from . import data
 from .assistant import respond
 from .autopilot import ALLOWED, Autopilot, briefing, study
 from .memory import now
-from .strategy import MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET
+from .strategy import (BREAKEVEN, EXIT_HOUR, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
+                       VOL_TARGET)
 from .workspace import Workspace, vocabulary
 
 MAX_BODY = 64 * 1024
@@ -162,7 +163,7 @@ def create_universe(ws, job, query, body):
 
 def get_vocabulary(ws, job, query, body):
     return {"blocks": vocabulary(), "modes": MODES, "stop_kinds": STOP_KINDS, "stop_atr": STOP_ATR, "take_atr": TAKE_ATR,
-            "max_hold": MAX_HOLD, "vol_target": VOL_TARGET, "max_entry": MAX_ENTRY, "max_exit": MAX_EXIT}
+            "max_hold": MAX_HOLD, "vol_target": VOL_TARGET, "exit_hour": EXIT_HOUR, "breakeven": BREAKEVEN, "max_entry": MAX_ENTRY, "max_exit": MAX_EXIT}
 
 
 def brain_state(ws, job, query, body):

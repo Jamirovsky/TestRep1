@@ -8,6 +8,10 @@ it, mutate it, store it, compare it, and explain it in English. No code is ever 
      "exit":  [{"block": "sma_side", "params": {"n": 20}}],   any one, read in the opposite direction
      "stop": {"kind": "trail", "atr": 3.0},               or null
      "take_atr": null, "max_hold": 40, "vol_target": 0.15}
+
+Two more fields are optional and left out when unused: "exit_hour" closes at the first bar that opens
+at or after that hour of the broker's day, and "breakeven" moves the stop to the entry price once the
+trade has gone that many ATR the right way.
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ STOP_ATR = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
 TAKE_ATR = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
 MAX_HOLD = [1, 2, 3, 5, 10, 20, 40, 80, 120]
 VOL_TARGET = [0.05, 0.10, 0.15, 0.20, 0.30]
+EXIT_HOUR = list(range(24))
+BREAKEVEN = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0]
+EXTRAS = {"exit_hour": EXIT_HOUR, "breakeven": BREAKEVEN}  # absent unless used, so older strategies keep their ids
 MAX_ENTRY, MAX_EXIT = 3, 2
 ATR_N = 14
 VOL_N = 20
@@ -129,6 +136,9 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("open_range", "breakout", "Opening range breakout", {"bars": [1, 2, 4, 8, 12]},
           lambda b, s, bars: _above(b.close, ind(b, "open_range", bars, s), s),
           lambda s, bars: f"close breaks the {_word(s, 'high', 'low')} of the day's first {bars} bar(s)"),
+    Block("hour_range", "breakout", "Break of an hourly range", {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8]},
+          lambda b, s, start, hours: _above(b.close, ind(b, "hour_range", start, hours, s), s),
+          lambda s, start, hours: f"close breaks the {_word(s, 'high', 'low')} set between {start:02d}:00 and {start + hours:02d}:00, broker time"),
     Block("stoch", "reversion", "Stochastic extreme", {"n": [5, 8, 14, 21], "level": [10, 20, 30]},
           lambda b, s, n, level: (ind(b, "stoch", n) < level) if s > 0 else (ind(b, "stoch", n) > 100 - level),
           lambda s, n, level: f"Stochastic({n}) is {_word(s, f'under {level:g}', f'over {100 - level:g}')}"),
@@ -148,7 +158,7 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
           lambda s, k: f"close is {f'over {k:g} ATR ' if k else ''}{_word(s, 'above', 'below')} the day's volume-weighted average"),
 ]}
 
-INTRADAY = ("session", "open_range", "vwap")  # blocks that mean nothing on daily bars
+INTRADAY = ("session", "open_range", "hour_range", "vwap")  # blocks that mean nothing on daily bars
 
 EXIT_BLOCKS = [k for k, b in BLOCKS.items() if b.directional]
 
@@ -192,7 +202,7 @@ def normalize(spec: dict) -> dict:
     """Validate a definition and return its one canonical form."""
     if not isinstance(spec, dict):
         raise SpecError("a strategy must be a JSON object")
-    known = {"mode", "entry", "exit", "stop", "take_atr", "max_hold", "vol_target"}
+    known = {"mode", "entry", "exit", "stop", "take_atr", "max_hold", "vol_target", *EXTRAS}
     if set(spec) - known:
         raise SpecError(f"unknown fields: {', '.join(sorted(set(spec) - known))}")
     if spec.get("mode") not in MODES:
@@ -212,10 +222,11 @@ def normalize(spec: dict) -> dict:
         "max_hold": optional("max_hold", MAX_HOLD),
         "vol_target": optional("vol_target", VOL_TARGET),
     }
+    clean |= {k: optional(k, grid) for k, grid in EXTRAS.items() if spec.get(k) is not None and (k != "breakeven" or stop)}
     if not any(BLOCKS[c["block"]].directional for c in clean["entry"]):
         raise SpecError("entry needs at least one directional block (volatility and volume only filter)")
-    if not clean["exit"] and not clean["max_hold"]:
-        raise SpecError("a strategy needs an exit condition or a max_hold, or it may never close a trade")
+    if not clean["exit"] and not clean["max_hold"] and "exit_hour" not in clean:
+        raise SpecError("a strategy needs an exit condition or a max_hold or an exit_hour, or it may never close a trade")
     return clean
 
 
@@ -235,7 +246,7 @@ def niche(spec: dict) -> str:
 def design(spec: dict) -> str:
     """The strategy with its numbers removed. Two strategies with one design differ only in settings."""
     blocks = [",".join(sorted(c["block"] for c in spec[role])) for role in ("entry", "exit")]
-    risk = [spec["stop"]["kind"] if spec["stop"] else ""] + [k for k in ("take_atr", "max_hold", "vol_target") if spec[k]]
+    risk = [spec["stop"]["kind"] if spec["stop"] else ""] + [k for k in ("take_atr", "max_hold", "vol_target") if spec[k]] + [k for k in EXTRAS if k in spec]
     return "|".join([spec["mode"], *blocks, ",".join(risk)])
 
 
@@ -245,7 +256,7 @@ def name(spec: dict) -> str:
 
 def complexity(spec: dict) -> int:
     return len(spec["entry"]) + len(spec["exit"]) + sum(
-        spec[k] is not None for k in ("stop", "take_atr", "max_hold", "vol_target"))
+        spec[k] is not None for k in ("stop", "take_atr", "max_hold", "vol_target")) + sum(k in spec for k in EXTRAS)
 
 
 # ---------------------------------------------------------------- meaning
@@ -261,11 +272,15 @@ def describe(spec: dict) -> dict[str, str]:
     exits = [say(c, -side) for c in spec["exit"]]
     if spec["max_hold"]:
         exits.append(f"{spec['max_hold']} bars have passed")
+    if "exit_hour" in spec:
+        exits.append(f"the clock reaches {spec['exit_hour']:02d}:00, broker time")
     out["Exit when"] = " or ".join(exits) + (" (mirrored for shorts)" if spec["mode"] == "both" and spec["exit"] else "")
     if spec["stop"]:
         kind = "trails the best price by" if spec["stop"]["kind"] == "trail" else "sits"
         tail = "" if spec["stop"]["kind"] == "trail" else " from entry"
         out["Stop loss"] = f"{kind} {spec['stop']['atr']:g} ATR{tail}"
+        if "breakeven" in spec:
+            out["Stop loss"] += f", and moves to the entry price after a gain of {spec['breakeven']:g} ATR"
     if spec["take_atr"]:
         out["Take profit"] = f"{spec['take_atr']:g} ATR from entry"
     out["Position size"] = (

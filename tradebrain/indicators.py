@@ -156,6 +156,19 @@ def _open_range(b, bars, side):
     return np.where(place >= bars, out, np.nan)
 
 
+def _hour_range(b, start, hours, side):
+    """High (side=1) or low (side=-1) between two hours of the day, once that stretch is over."""
+    first, which = _day_starts(b)
+    hour = b.ts // 3600 % 24
+    inside = (hour >= start) & (hour < start + hours)
+    if side > 0:
+        edge = np.maximum.reduceat(np.where(inside, b.high, -np.inf), first)
+    else:
+        edge = np.minimum.reduceat(np.where(inside, b.low, np.inf), first)
+    edge = np.where(np.isfinite(edge), edge, np.nan)
+    return np.where(hour >= start + hours, edge[which], np.nan)
+
+
 def _vwap(b):
     """Volume-weighted average price since the day began (a plain average while there is no volume)."""
     first, which = _day_starts(b)
@@ -204,7 +217,7 @@ _TABLE = {
     "sma": _sma, "ema": _ema, "std": _std, "atr": _atr, "rsi": _rsi, "roc": _roc, "macd_hist": _macd_hist,
     "di": _directional, "adx": _adx, "prior_high": _prior_high, "prior_low": _prior_low, "zscore": _zscore,
     "close_location": _close_location, "vol_rank": _vol_rank, "volume_ratio": _volume_ratio,
-    "realized_vol": _realized_vol, "day_extreme": _day_extreme, "open_range": _open_range, "supertrend": _supertrend,
+    "realized_vol": _realized_vol, "day_extreme": _day_extreme, "open_range": _open_range, "hour_range": _hour_range, "supertrend": _supertrend,
     "stoch": _stoch, "vwap": _vwap, "width_rank": _width_rank,
 }
 

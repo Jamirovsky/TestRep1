@@ -66,3 +66,11 @@ def test_neighbours_are_one_step_away():
 
 def test_classics_are_distinct():
     assert len({spec_id(s) for s in CLASSICS}) == len(CLASSICS)
+
+
+def test_optional_fields_leave_older_strategies_alone():
+    plain = normalize(change())
+    assert spec_id(normalize(change(exit_hour=None, breakeven=None))) == spec_id(plain) and "exit_hour" not in plain
+    assert "breakeven" not in normalize(change(stop=None, breakeven=1.0))  # there is no stop to move
+    clocked = normalize(change(exit=[], max_hold=None, exit_hour=21))
+    assert clocked["exit_hour"] == 21 and "21:00" in describe(clocked)["Exit when"]

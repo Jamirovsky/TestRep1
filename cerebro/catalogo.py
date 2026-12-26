@@ -32,6 +32,8 @@ def ler(caminho: Path) -> list[dict]:
         spec = e.get("spec")
         if not spec and limpa["id"] in TRADUCOES:
             spec, limpa["traducao"] = TRADUCOES[limpa["id"]]
+        elif spec:
+            limpa["traducao"] = _texto(e.get("spec_nota"))
         if spec:
             try:
                 limpa["spec"] = normalize(spec)

@@ -22,7 +22,7 @@ import numpy as np
 from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
 from .luck import LuckLine
 from .memory import SHRINK, Memory, now
-from .strategy import (BLOCKS, EXIT_BLOCKS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
+from .strategy import (BLOCKS, BREAKEVEN, EXIT_BLOCKS, EXIT_HOUR, EXTRAS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
                        VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
 
 EXPLORE = 0.3  # share of block choices made with no regard to past results
@@ -119,10 +119,12 @@ class Brain:
             entry.append(self._block("entry", [c["block"] for c in entry]))
         for _ in range(int(self.rng.choice([0, 1, 2], p=[0.25, 0.6, 0.15]))):
             leave.append(self._block("exit", [c["block"] for c in leave]))
-        return {"mode": str(self.rng.choice(MODES, p=[0.5, 0.2, 0.3])), "entry": entry, "exit": leave,
+        spec = {"mode": str(self.rng.choice(MODES, p=[0.5, 0.2, 0.3])), "entry": entry, "exit": leave,
                 "stop": chance(0.5, self._stop), "take_atr": chance(0.25, lambda: self._pick(TAKE_ATR)),
                 "max_hold": chance(0.5, lambda: self._pick(MAX_HOLD)),
-                "vol_target": chance(0.4, lambda: self._pick(VOL_TARGET))}
+                "vol_target": chance(0.4, lambda: self._pick(VOL_TARGET)),
+                "breakeven": chance(0.2, lambda: self._pick(BREAKEVEN))}
+        return spec if self.daily else {**spec, "exit_hour": chance(0.2, lambda: self._pick(EXIT_HOUR))}
 
     def _tune(self, spec: dict) -> dict:
         for _ in range(int(self.rng.integers(1, 4))):
@@ -145,13 +147,15 @@ class Brain:
     def _drop(self, spec: dict) -> dict:
         parts = [(r, i) for r in ("entry", "exit") for i in range(len(spec[r]))]
         parts += [(k, None) for k in ("stop", "take_atr", "max_hold", "vol_target") if spec[k] is not None]
+        parts += [(k, None) for k in EXTRAS if k in spec]
         key, i = self._pick(parts)
         return {**spec, key: None if i is None else [c for k, c in enumerate(spec[key]) if k != i]}
 
     def _reshape(self, spec: dict) -> dict:
-        key = self._pick(["mode", "stop", "take_atr", "max_hold", "vol_target"])
+        key = self._pick(["mode", "stop", "take_atr", "max_hold", "vol_target", "breakeven"] + ([] if self.daily else ["exit_hour"]))
         value = {"mode": lambda: self._pick(MODES), "stop": self._stop, "take_atr": lambda: self._pick(TAKE_ATR),
-                 "max_hold": lambda: self._pick(MAX_HOLD), "vol_target": lambda: self._pick(VOL_TARGET)}[key]()
+                 "max_hold": lambda: self._pick(MAX_HOLD), "vol_target": lambda: self._pick(VOL_TARGET),
+                 "breakeven": lambda: self._pick(BREAKEVEN), "exit_hour": lambda: self._pick(EXIT_HOUR)}[key]()
         return {**spec, key: value}
 
     def _cross(self, spec: dict, other: dict) -> dict:

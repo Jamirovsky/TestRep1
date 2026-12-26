@@ -38,10 +38,11 @@ def avisos(spec: dict, track, custos: dict, segundos: float) -> list[dict]:
         if caras >= 0.2 * len(feitas):
             aviso("Entra com o spread aberto", f"{100 * caras / len(feitas):.0f}% das entradas pagam mais do triplo do spread normal. O custo está contado, mas em dias maus é pior.")
     correl = []
-    for a, b in combinations(track.by_symbol.values(), 2):  # comprar e manter em cada par
-        ambos = ~np.isnan(a[1]) & ~np.isnan(b[1])
-        if ambos.sum() > 100:
-            correl.append(abs(float(np.corrcoef(a[1][ambos], b[1][ambos])[0, 1])))
+    mexeu = {s: (track.stamps[s][-len(m):], m) for s, (_, m) in track.by_symbol.items()}  # comprar e manter, com a hora de cada barra
+    for (ta, a), (tb, b) in combinations(mexeu.values(), 2):
+        _, ia, ib = np.intersect1d(ta, tb, assume_unique=True, return_indices=True)  # cada par tem as suas barras em falta
+        if len(ia) > 100:
+            correl.append(abs(float(np.corrcoef(a[ia], b[ib])[0, 1])))
     if correl and np.mean(correl) >= JUNTOS:
         aviso("Pares quase iguais", f"Os {len(track.by_symbol)} pares movem-se juntos (correlação média de {num(np.mean(correl))}), por isso provam menos do que parecem.")
     return out

@@ -494,7 +494,9 @@ PAG.montar = async (main, mercado, id) => {
       spec.stop ? h("label", {}, "Distância (ATR)", escolha(vocab.stop_atr, spec.stop.atr, (v) => { spec.stop.atr = v; })) : null,
       h("label", {}, "Alvo (ATR)", escolha(talvez(vocab.alvo_atr), spec.take_atr ?? nada, (v) => { spec.take_atr = v === nada ? null : v; })),
       h("label", {}, "Barras no máximo", escolha(talvez(vocab.max_barras), spec.max_hold ?? nada, (v) => { spec.max_hold = v === nada ? null : v; })),
-      h("label", {}, "Volatilidade visada", escolha(talvez(vocab.volatilidade), spec.vol_target ?? nada, (v) => { spec.vol_target = v === nada ? null : v; }, (v) => v === nada ? v : pct(v, 0).replace("+", "")))),
+      h("label", {}, "Volatilidade visada", escolha(talvez(vocab.volatilidade), spec.vol_target ?? nada, (v) => { spec.vol_target = v === nada ? null : v; }, (v) => v === nada ? v : pct(v, 0).replace("+", ""))),
+      h("label", {}, "Fecha às", escolha(talvez(vocab.hora_saida), spec.exit_hour ?? nada, (v) => { spec.exit_hour = v === nada ? null : v; }, (v) => v === nada ? v : `${v}h`)),
+      spec.stop ? h("label", {}, "Stop na entrada após (ATR)", escolha(talvez(vocab.empate), spec.breakeven ?? nada, (v) => { spec.breakeven = v === nada ? null : v; })) : null),
     h("div", { class: "row", style: "margin-top:18px" }, h("button", { class: "main", onclick: fazer(async () => { const c = await api("/api/estrategias", { mercado: onde.value, spec }); location.hash = `#/estrategia/${encodeURIComponent(c.mercado)}/${c.id}`; }) }, "Guardar estratégia")));
   const testar = async () => {
     const meu = ++pedido;
@@ -506,7 +508,7 @@ PAG.montar = async (main, mercado, id) => {
           h("div", { style: "margin-top:14px" }, factos([["Retorno por ano", pct(r.dev.cagr)], ["Pior queda", pct(r.dev.max_drawdown)], ["Fator de lucro", num(r.dev.profit_factor)], ["Operações", f0.format(r.dev.trades)], ["Acerto", pct(r.dev.win_rate, 0).replace("+", "")]]))),
         h("section", { class: "panel" }, h("h2", {}, "Em cada par"), h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Par"), h("th", { class: "num" }, "Vantagem"), h("th", { class: "num" }, "Operações"))), h("tbody", {}, r.por_simbolo.map((s) => h("tr", {}, h("td", {}, s.simbolo), h("td", { class: "num" }, num(s.vantagem)), h("td", { class: "num" }, f0.format(s.operacoes))))))),
         h("section", { class: "panel" }, h("h2", {}, "Em palavras"), regras(r.regras)));
-    } catch (e) { if (meu === pedido) resultado.replaceChildren(h("div", { class: "err" }, /exit condition or a max_hold/.test(e.message) ? "Falta uma saída: junta uma condição de saída ou um máximo de barras." : /directional/.test(e.message) ? "A entrada precisa de pelo menos um bloco que dê direção; volatilidade, volume e horário só filtram." : e.message)); }
+    } catch (e) { if (meu === pedido) resultado.replaceChildren(h("div", { class: "err" }, /exit condition or a max_hold/.test(e.message) ? "Falta uma saída: junta uma condição de saída, um máximo de barras ou uma hora de fecho." : /directional/.test(e.message) ? "A entrada precisa de pelo menos um bloco que dê direção; volatilidade, volume e horário só filtram." : e.message)); }
   };
   desenhar(); testar(); main.append(h("div", { class: "cols", style: "grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))" }, forma, resultado));
 };

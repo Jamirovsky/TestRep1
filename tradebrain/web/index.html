@@ -586,7 +586,9 @@ const pages = {
       spec.stop ? field("Distance", pick(vocabulary.stop_atr, spec.stop.atr, (v) => { spec.stop.atr = v; }, (v) => `${v} ATR`)) : "",
       field("Take profit", pick(vocabulary.take_atr, spec.take_atr, (v) => { spec.take_atr = v; }, maybe((v) => `${v} ATR`))),
       field("Time limit", pick(vocabulary.max_hold, spec.max_hold, (v) => { spec.max_hold = v; }, maybe((v) => `${v} bars`))),
-      field("Target volatility", pick(vocabulary.vol_target, spec.vol_target, (v) => { spec.vol_target = v; }, maybe((v) => `${Math.round(v * 100)}% a year`))));
+      field("Target volatility", pick(vocabulary.vol_target, spec.vol_target, (v) => { spec.vol_target = v; }, maybe((v) => `${Math.round(v * 100)}% a year`))),
+      field("Close at", pick(vocabulary.exit_hour, spec.exit_hour ?? null, (v) => { spec.exit_hour = v; }, maybe((v) => `${v}:00`))),
+      spec.stop ? field("Breakeven after", pick(vocabulary.breakeven, spec.breakeven ?? null, (v) => { spec.breakeven = v; }, maybe((v) => `${v} ATR`))) : "");
     paintStop();
     return [h("h1", {}, from ? "Edit a copy" : "Build a strategy"),
       h("p", { class: "muted", style: "margin-top:8px" }, "Combine blocks into your own idea. The brain tests it, remembers it, and can develop it further."),

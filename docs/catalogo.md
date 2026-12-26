@@ -16,6 +16,7 @@ Um ficheiro JSON: uma lista de objetos (ou um objeto com a chave `estrategias`).
 | `estado` | não | validada, falhou, por testar, ... |
 | `notas` | não | texto livre |
 | `spec` | não | a estratégia nos blocos do cérebro (abaixo). Com `spec`, o cérebro testa-a sozinho |
+| `spec_nota` | não | o que a `spec` muda face às regras da fonte |
 
 Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem fielmente as regras.
 
@@ -30,8 +31,9 @@ Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem 
 ```
 
 - `mode`: long, short ou both. `entry`: 1 a 3 blocos, todos têm de concordar, e pelo menos um direcional.
-- `exit`: 0 a 2 blocos direcionais, lidos no sentido contrário; basta um. Sem blocos de saída, `max_hold` é obrigatório.
+- `exit`: 0 a 2 blocos direcionais, lidos no sentido contrário; basta um. Sem blocos de saída, é preciso `max_hold` ou `exit_hour`.
 - `stop`: null, `fixed` ou `trail`, de 1.0 a 5.0 ATR. `take_atr`: 1.0 a 8.0. `max_hold`: 1 a 120 barras.
+- Opcionais, a omitir quando não se usam: `exit_hour` (0 a 23) fecha quando chega essa hora da corretora; `breakeven` (0.5 a 4.0 ATR) passa o stop para o preço de entrada depois desse ganho.
 
 | Bloco | Família | Parâmetros (entre o mínimo e o máximo) | Leitura na compra | Direcional |
 |---|---|---|---|---|
@@ -52,6 +54,7 @@ Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem 
 | `supertrend` | tendência | n: [7, 10, 14, 21], k: [1.5, 2.0, 3.0, 4.0] | o Supertrend(14; 3) aponta para cima | sim |
 | `day_break` | rutura | days: [1, 2, 3, 5, 10] | o fecho rompe o máximo dos 3 dias anteriores | sim |
 | `open_range` | rutura | bars: [1, 2, 4, 8, 12] | o fecho rompe o máximo das primeiras 4 barras do dia | sim |
+| `hour_range` | rutura | start: 0 a 15, hours: [2, 3, 4, 5, 6, 8] | o fecho rompe o máximo feito entre as 08h e as 13h (hora da corretora) | sim |
 | `stoch` | reversão | n: [5, 8, 14, 21], level: [10, 20, 30] | o Estocástico(14) está abaixo de 20 | sim |
 | `engulf` | padrão | body: [1.0, 1.25, 1.5, 2.0] | uma barra de subida envolve a anterior (corpo 1,5 vezes maior) | sim |
 | `squeeze` | volatilidade | n: [20, 50], pct: [10, 20, 35, 50] | as bandas de 50 barras estão entre as 35% mais estreitas das últimas 100 | não |

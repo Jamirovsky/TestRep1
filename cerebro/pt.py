@@ -49,6 +49,7 @@ BLOCOS = {
     "supertrend": ("Supertrend", lambda s, n, k: f"o Supertrend({n}; {_n(k)}) aponta para {_l(s, 'cima', 'baixo')}"),
     "day_break": ("Rutura de dias anteriores", lambda s, days: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} " + ("do dia anterior" if days == 1 else f"dos {days} dias anteriores")),
     "open_range": ("Rutura da abertura", lambda s, bars: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} " + ("da primeira barra do dia" if bars == 1 else f"das primeiras {bars} barras do dia")),
+    "hour_range": ("Rutura de um intervalo de horas", lambda s, start, hours: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h (hora da corretora)"),
     "stoch": ("Estocástico extremo", lambda s, n, level: f"o Estocástico({n}) está {_l(s, f'abaixo de {_n(level)}', f'acima de {_n(100 - level)}')}"),
     "engulf": ("Barra envolvente", lambda s, body: f"uma barra de {_l(s, 'subida', 'descida')} envolve a anterior (corpo {_n(body)} vezes maior)"),
     "squeeze": ("Bandas apertadas", lambda s, n, pct: f"as bandas de {n} barras estão entre as {pct}% mais estreitas das últimas 100"),
@@ -75,9 +76,12 @@ def descrever(spec: dict) -> list[dict]:
     sai = [bloco(c, -s) for c in spec["exit"]]
     if spec["max_hold"]:
         sai.append(f"passaram {spec['max_hold']} barras")
+    if "exit_hour" in spec:
+        sai.append(f"chegam as {spec['exit_hour']:02d}h (hora da corretora)")
     out.append(("Sai quando", " ou ".join(sai) + (" (ao contrário nas vendas)" if spec["mode"] == "both" and spec["exit"] else "")))
     if spec["stop"]:
-        out.append(("Stop", f"{_n(spec['stop']['atr'])} ATR " + ("atrás do melhor preço" if spec["stop"]["kind"] == "trail" else "da entrada")))
+        out.append(("Stop", f"{_n(spec['stop']['atr'])} ATR " + ("atrás do melhor preço" if spec["stop"]["kind"] == "trail" else "da entrada")
+                    + (f", e passa para o preço de entrada depois de ganhar {_n(spec['breakeven'])} ATR" if "breakeven" in spec else "")))
     if spec["take_atr"]:
         out.append(("Alvo", f"{_n(spec['take_atr'])} ATR da entrada"))
     out.append(("Tamanho", f"reduzido para visar {spec['vol_target']:.0%} de volatilidade anual" if spec["vol_target"] else "fixo"))

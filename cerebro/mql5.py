@@ -265,6 +265,20 @@ bool B_open_range(const int s,const int i,const int bars)
    return(i-de>=bars && Passa(R[i].close,Extremo(s,de,de+bars-1),s));
   }
 
+bool B_hour_range(const int s,const int i,const int start,const int hours)
+  {
+   if((int)(((long)R[i].time/3600)%24)<start+hours) return(false);
+   int de=-1,ate=-1;
+   for(int k=i;k>=0 && Dia(k)==Dia(i);k--)
+     {
+      int h=(int)(((long)R[k].time/3600)%24);
+      if(h<start || h>=start+hours) continue;
+      if(ate<0) ate=k;
+      de=k;
+     }
+   return(de>=0 && Passa(R[i].close,Extremo(s,de,ate),s));
+  }
+
 bool B_stoch(const int s,const int i,const int n,const double level)
   {
    if(i<n-1) return(false);
@@ -346,6 +360,9 @@ bool Sai(const int lado)
    return(__SAI__);
   }
 
+// dias contados a partir da hora de fecho: muda quando o relógio passa por ela
+long Turno(const datetime t) { return(((long)t-HoraDeFecho*3600)/86400); }
+
 ulong MinhaPosicao()
   {
    for(int k=PositionsTotal()-1;k>=0;k--)
@@ -414,19 +431,23 @@ void OnTick()
      {
       int lado=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY ? 1 : -1);
       int passaram=iBarShift(_Symbol,_Period,(datetime)PositionGetInteger(POSITION_TIME));
-      if(Sai(lado) || (BarrasNoMaximo>0 && passaram>=BarrasNoMaximo))
+      bool fecha=(HoraDeFecho>=0 && Turno(barra)>Turno(iTime(_Symbol,_Period,passaram)));
+      if(Sai(lado) || fecha || (BarrasNoMaximo>0 && passaram>=BarrasNoMaximo))
         {
          if(!ordem.PositionClose(bilhete))
             return;
          bilhete=0;
         }
       else
-         if(StopMovel && StopATR>0 && passaram>0 && passaram<T)
+         if((StopMovel || EmpateATR>0) && StopATR>0 && passaram>0 && passaram<T)
            {
             double entrada=PositionGetDouble(POSITION_PRICE_OPEN),atual=PositionGetDouble(POSITION_SL);
             double melhor=Extremo(lado,T-passaram,T-1);
             melhor=(lado>0 ? MathMax(melhor,entrada) : MathMin(melhor,entrada));
-            double novo=Acerta(melhor-lado*StopATR*atr[T-1-passaram]);
+            double medida=atr[T-1-passaram],novo=(StopMovel ? melhor : entrada)-lado*StopATR*medida;
+            if(EmpateATR>0 && lado*(melhor-entrada)>=EmpateATR*medida)
+               novo=(lado>0 ? MathMax(novo,entrada) : MathMin(novo,entrada));
+            novo=Acerta(novo);
             if(atual==0 || lado*(novo-atual)>_Point/2)
                ordem.PositionModify(bilhete,novo,PositionGetDouble(POSITION_TP));
            }
@@ -506,6 +527,8 @@ def gerar(spec: dict, simbolo: str, intervalo: str, por_ano: float, estado: str 
                  f"input bool StopMovel={'true' if stop and stop['kind'] == 'trail' else 'false'}; // O stop segue o melhor preço",
                  f"input double AlvoATR={_num(float(spec['take_atr'] or 0))}; // Alvo em ATR (0 = sem alvo)",
                  f"input int BarrasNoMaximo={spec['max_hold'] or 0}; // Fecha ao fim de tantas barras (0 = nunca)",
+                 f"input int HoraDeFecho={spec.get('exit_hour', -1)}; // Fecha quando chega esta hora da corretora (-1 = nunca)",
+                 f"input double EmpateATR={_num(float(spec.get('breakeven', 0)))}; // Passa o stop para a entrada após este ganho em ATR (0 = nunca)",
                  'input group "Risco"', "input double RiscoPct=0.5; // Risco por operação, em % do capital (com stop)",
                  "input double ExposicaoPct=100; // Valor da posição, em % do capital (sem stop)",
                  f"input double VolatilidadeVisada={_num(float(spec['vol_target'] or 0))}; // Reduz o tamanho em mercado agitado (0 = não)",
@@ -528,7 +551,8 @@ def otimizacao(spec: dict) -> str:
     linhas = []
     for caminho, grelha in knobs(normalize(spec)):
         nome = _entrada(caminho[0], caminho[1], caminho[3]) if caminho[0] in ("entry", "exit") else {
-            "stop": "StopATR", "take_atr": "AlvoATR", "max_hold": "BarrasNoMaximo", "vol_target": "VolatilidadeVisada"}[caminho[0]]
+            "stop": "StopATR", "take_atr": "AlvoATR", "max_hold": "BarrasNoMaximo", "vol_target": "VolatilidadeVisada",
+            "exit_hour": "HoraDeFecho", "breakeven": "EmpateATR"}[caminho[0]]
         v = look_up(spec, caminho)
         k = min(range(len(grelha)), key=lambda j: abs(grelha[j] - v))
         baixo, alto = grelha[max(k - 1, 0)], grelha[min(k + 1, len(grelha) - 1)]

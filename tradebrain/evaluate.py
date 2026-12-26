@@ -15,7 +15,7 @@ import numpy as np
 
 from . import backtest
 from .data import Bars, bars_per_year, iso
-from .strategy import (BLOCKS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
+from .strategy import (BLOCKS, EXTRAS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
                        spec_id)
 
 WARMUP = 252  # bars before the first trade, so slow indicators are ready
@@ -300,6 +300,7 @@ def knobs(spec: dict) -> list[tuple[tuple, list]]:
         out.append((("stop", "atr"), STOP_ATR))
     out += [((k,), grid) for k, grid in (("take_atr", TAKE_ATR), ("max_hold", MAX_HOLD), ("vol_target", VOL_TARGET))
             if spec[k] is not None]
+    out += [((k,), grid) for k, grid in EXTRAS.items() if k in spec]
     return out
 
 

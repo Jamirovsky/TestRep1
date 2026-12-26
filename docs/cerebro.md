@@ -60,7 +60,7 @@ O EA recusa contas reais enquanto não mudares `PermitirContaReal`.
 
 - Não negoceia e não promete lucro. "Validada" quer dizer que passou nas verificações, com os custos que o MT5 mostra.
 - Os timeframes são M15, M30, H1, H4 e D1. Regras de M1, M5 ou de ticks ficam no catálogo sem serem testadas.
-- Não exprime ordens pendentes, breakeven, saídas a uma hora certa nem alvos em múltiplos do risco.
+- Não exprime ordens pendentes, stops no lado oposto de um intervalo nem alvos em múltiplos do risco. As ruturas entram no fecho da barra.
 - A pontuação para nos 3,00. Com pouca história a sorte também lá chega, e aí o cérebro não valida nada.
 
 ## Código

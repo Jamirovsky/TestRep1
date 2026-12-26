@@ -200,7 +200,7 @@ class Oficina(Workspace):
 
 
 def _so_intradiaria(spec: dict) -> bool:
-    return any(c["block"] in INTRADAY for c in spec["entry"] + spec["exit"])
+    return "exit_hour" in spec or any(c["block"] in INTRADAY for c in spec["entry"] + spec["exit"])
 
 
 def mercado_inventado(oficina: Oficina, nome: str = "demo-H1", intervalo: str = "1h", semente: int = 11, vantagem: float = 0.5,
