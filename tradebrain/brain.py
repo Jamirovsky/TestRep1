@@ -22,7 +22,7 @@ import numpy as np
 from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
 from .luck import LuckLine
 from .memory import SHRINK, Memory, now
-from .strategy import (BLOCKS, EXIT_BLOCKS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
+from .strategy import (BLOCKS, EXIT_BLOCKS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
                        VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
 
 EXPLORE = 0.3  # share of block choices made with no regard to past results
@@ -52,6 +52,19 @@ CLASSICS = [normalize({**_plain, **s}) for s in [
     {"entry": [_when("roc", n=250, pct=0)], "exit": [_when("roc", n=250, pct=0)], "vol_target": 0.15},
 ]]
 
+# The same for bars shorter than a day.
+CLASSICS_INTRADAY = [normalize({**_plain, **s}) for s in [
+    {"mode": "both", "entry": [_when("open_range", bars=4)], "exit": [], "stop": {"kind": "fixed", "atr": 2.0}, "max_hold": 20},
+    {"mode": "both", "entry": [_when("day_break", days=1), _when("session", start=8, hours=8)], "exit": [],
+     "stop": {"kind": "trail", "atr": 3.0}, "max_hold": 40},
+    {"mode": "both", "entry": [_when("squeeze", n=20, pct=20), _when("donchian", n=20)],
+     "exit": [_when("donchian", n=10)], "stop": {"kind": "trail", "atr": 3.0}},
+    {"mode": "both", "entry": [_when("supertrend", n=10, k=3.0), _when("rsi", n=3, level=20)],
+     "exit": [_when("supertrend", n=10, k=3.0)], "stop": {"kind": "fixed", "atr": 3.0}},
+    {"mode": "both", "entry": [_when("stretch", n=20, k=2.0), _when("session", start=20, hours=10)],
+     "exit": [_when("sma_side", n=20)], "max_hold": 20},
+]]
+
 
 class Brain:
     def __init__(self, memory: Memory, lab: Lab, universe: str, seed: int | None = None, luck: LuckLine | None = None):
@@ -62,9 +75,11 @@ class Brain:
         self.ops: dict[str, tuple[int, int]] = {}
         self.pool: dict[str, dict] = {}  # niche (or id, when developing one strategy) -> best known
         self.focus: str | None = None
+        self.seeds: list[dict] = []  # ideas brought from outside, tried right after the classics
         self.children: Counter = Counter()
         self.settings_tried: Counter = Counter()  # per design
         self.kind_tried: Counter = Counter()  # per niche
+        self.daily = (memory.universe(universe) or {}).get("interval") == "1d"
         self.taste: dict = memory.setting("taste") or {}
 
     # -- learning
@@ -78,6 +93,8 @@ class Brain:
             if role == "entry":  # the owner's wishes
                 favour, avoid = self.taste.get("favour", []), self.taste.get("avoid", [])
                 odds *= [0 if BLOCKS[k].family in avoid else 3 if BLOCKS[k].family in favour else 1 for k in keys]
+            if self.daily:
+                odds *= [k not in INTRADAY for k in keys]
             self.weights[role] = dict(zip(keys, odds / odds.sum()))
         self.ops = self.memory.op_record(self.universe)
 
@@ -254,7 +271,8 @@ class Brain:
                 tried[focus] = spec
         else:
             self.pool = {e["niche"]: {**e, "shape": self.lab.measure(e["spec"])[1]} for e in elites}
-            opening = [(s, "classic", []) for s in CLASSICS]
+            opening = [(s, "classic", []) for s in CLASSICS + ([] if self.daily or not CLASSICS else CLASSICS_INTRADAY)]
+            opening += [(s, "catalogue", []) for s in self.seeds]
             for teacher in memory.teachers(self.universe)[1:]:
                 opening += [(e["spec"], "transfer", []) for e in memory.elites(teacher)[:5]]
             opening = [o for o in opening if spec_id(o[0]) not in tried and self._welcome(o[0])]

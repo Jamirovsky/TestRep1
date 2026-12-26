@@ -4,7 +4,8 @@ Fill rules, chosen to be pessimistic wherever daily bars are ambiguous:
   - a decision made on bar t's close fills at bar t+1's open;
   - stops and targets work inside the bar; a gap through the level fills at the open;
   - if a bar touches both the stop and the target, the stop is assumed to come first;
-  - every fill pays `cost` (commission + slippage) on its notional; shorts also pay borrow.
+  - every fill pays `cost` (commission + slippage) on its notional; shorts also pay borrow, and
+    longs pay `carry_long` where holding is financed (CFDs).
 """
 
 from __future__ import annotations
@@ -42,7 +43,8 @@ class Result:
         return np.diff(self.equity, prepend=1.0) / np.concatenate([[1.0], self.equity[:-1]])
 
 
-def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float = 0.0, start: int = 1) -> Result:
+def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float = 0.0, start: int = 1,
+        carry_long: float = 0.0) -> Result:
     """Trade `sig` with no fill before bar index `start`."""
     n = len(bars)
     start = max(start, 1)
@@ -105,7 +107,7 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
 
         # Mark to market at each close, then settle.
         held = np.arange(1, min(out, n) - i + 1)
-        carry = cash * size * borrow_per_bar if side < 0 else 0.0
+        carry = cash * size * (borrow_per_bar if side < 0 else carry_long)
         base = cash - cash * size * cost
         marks = base + side * units * (closes[i:min(out, n)] - price) - carry * held
         broke = np.flatnonzero(marks <= RUIN)

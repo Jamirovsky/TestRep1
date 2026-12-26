@@ -80,7 +80,7 @@ def test_near_copies_do_not_use_up_looks(tmp_path, monkeypatch):
 
     def worst_overlap(folder):
         ws = Workspace(tmp_path / folder)
-        ws.create("sim", [synthetic(f"S{i}", 40 + i, n=1500) for i in range(2)], "synthetic", "1d")
+        ws.create("sim", [synthetic(f"S{i}", 90 + i, n=1500) for i in range(2)], "synthetic", "1d")
         monkeypatch.setattr(type(ws.lab("sim")), "dev_gates", lambda self, spec: [{"label": "x", "passed": True, "detail": ""}])
         for seed in (1, 2):
             research(ws, seed=seed, generations=4, batch=25, exams=3)
