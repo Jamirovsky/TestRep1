@@ -26,6 +26,7 @@ from .strategy import MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS
 from .workspace import Workspace, vocabulary
 
 MAX_BODY = 64 * 1024
+RECOVER = 60  # seconds before trying again when the memory file cannot be used
 LIMITS = {"generations": (1, 500), "batch": (1, 500), "exams": (0, 20)}
 
 
@@ -41,7 +42,7 @@ class Worker:
         self.status: dict = {"active": False}  # of what you asked for
         self.autopilot: dict = {"stage": "idle"}  # what the autopilot is doing
         self.closing = self.cancel = self.interrupt = False
-        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
     # -- called by requests
@@ -67,6 +68,19 @@ class Worker:
         self.thread.join(30)
 
     # -- the thread
+
+    def _run(self) -> None:
+        """Keep the thread alive when even the memory file cannot be used, e.g. locked or on a full disk."""
+        while not self.closing:
+            try:
+                self._loop()
+            except Exception as err:
+                traceback.print_exc()
+                with self.wake:
+                    if self.status["active"] and self.job is None:  # it was taken, and is lost
+                        self.status = {**self.status, "active": False, "stage": "error", "error": str(err)}
+                    self.autopilot = {"stage": "error", "why": str(err)}
+                    self.wake.wait_for(lambda: self.closing or self.interrupt, RECOVER)
 
     def _loop(self) -> None:
         pause = 0.0

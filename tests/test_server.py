@@ -1,12 +1,15 @@
 import http.client
 import json
+import sqlite3
 import threading
 import time
 
 import pytest
 
+from tradebrain import server
 from tradebrain.brain import CLASSICS
-from tradebrain.server import App
+from tradebrain.memory import Memory
+from tradebrain.server import App, Worker
 
 
 @pytest.fixture
@@ -123,3 +126,21 @@ def test_autopilot_through_the_page(call, monkeypatch):
     time.sleep(0.5)
     assert call("GET", "/api/home")[1]["now"]["stage"] == "off"
     assert call("POST", "/api/say", {"text": ""})[0] == 400
+
+
+def test_the_worker_outlives_a_locked_memory(tmp_path, monkeypatch):
+    setting, failures = Memory.setting, [sqlite3.OperationalError("database is locked")]
+
+    def locked_once(self, *args):
+        if failures:
+            raise failures.pop()
+        return setting(self, *args)
+
+    monkeypatch.setattr(Memory, "setting", locked_once)
+    monkeypatch.setattr(server, "RECOVER", 0.01)
+    worker, done = Worker(tmp_path), threading.Event()
+    try:
+        worker.ask("sim", None, lambda *args: done.set() or {"stage": "finished"})
+        assert done.wait(10) and not failures and worker.thread.is_alive()
+    finally:
+        worker.close()
