@@ -1,0 +1,171 @@
+"""The engine must match a slow, obvious re-implementation, and must never see the future."""
+
+import numpy as np
+import pytest
+
+from tradebrain import backtest
+from tradebrain.brain import CLASSICS, Brain
+from tradebrain.data import Bars, synthetic
+from tradebrain.strategy import BLOCKS, Signals, normalize, signals
+
+COST, BORROW = 0.0007, 0.00002
+
+
+def slow_engine(bars, sig, spec, cost, borrow, start):
+    """One bar at a time, with nothing clever. Returns (equity, trades)."""
+    cash, equity, trades, held = 1.0, [], [], None
+    stop, take = spec["stop"], spec["take_atr"]
+    for t in range(len(bars)):
+        o, h, l, c = bars.open[t], bars.high[t], bars.low[t], bars.close[t]
+        if held and t > held["i"]:
+            side = held["side"]
+            signalled = (sig.exit_long if side > 0 else sig.exit_short)[t - 1]
+            timed = spec["max_hold"] and t - held["i"] >= spec["max_hold"]
+            if signalled or timed:
+                cash = held["value"](o, t - held["i"]) - held["units"] * o * cost
+                trades.append((held["i"], t, side, o))
+                held = None
+        if held is None and t >= max(start, 1) and sig.entry[t - 1]:
+            size, atr = sig.size[t - 1], sig.atr[t - 1]
+            if np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
+                side, units, before = int(sig.entry[t - 1]), cash * size / o, cash
+                value = lambda p, days, side=side, units=units, before=before, size=size, o=o: (
+                    before - before * size * cost + side * units * (p - o) - (before * size * borrow * days if side < 0 else 0))
+                held = {"i": t, "side": side, "units": units, "value": value, "atr": atr, "entry": o, "best": o}
+        if held:
+            side, atr, price = held["side"], held["atr"], None
+            if stop:
+                anchor = held["best"] if stop["kind"] == "trail" else held["entry"]
+                level = anchor - side * stop["atr"] * atr
+                if side > 0 and l <= level:
+                    price = min(o, level)
+                if side < 0 and h >= level:
+                    price = max(o, level)
+            if take and price is None:
+                target = held["entry"] + side * take * atr
+                if side > 0 and h >= target:
+                    price = max(o, target)
+                if side < 0 and l <= target:
+                    price = min(o, target)
+            if price is not None:
+                cash = held["value"](price, t - held["i"] + 1) - held["units"] * price * cost
+                trades.append((held["i"], t, side, price))
+                held = None
+            else:
+                held["best"] = max(held["best"], h) if side > 0 else min(held["best"], l)
+        equity.append(held["value"](c, t - held["i"] + 1) if held else cash)
+    return np.array(equity), trades
+
+
+def random_specs(count, seed):
+    brain = Brain.__new__(Brain)
+    brain.rng = np.random.default_rng(seed)
+    brain.weights = {role: {k: 1.0 for k, b in BLOCKS.items() if role == "entry" or b.directional} for role in ("entry", "exit")}
+    out = list(CLASSICS)
+    while len(out) < count:
+        try:
+            out.append(normalize(brain._fresh()))
+        except ValueError:
+            pass
+    return out
+
+
+SPECS = random_specs(150, 3)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_matches_slow_engine(seed):
+    bars, traded, reasons = synthetic("X", seed, n=700), 0, set()
+    for spec in SPECS:
+        sig = signals(spec, bars, 365.25)
+        for start in (1, 400):
+            fast = backtest.run(bars, sig, spec, COST, BORROW, start)
+            equity, trades = slow_engine(bars, sig, spec, COST, BORROW, start)
+            np.testing.assert_allclose(fast.equity, equity, rtol=1e-9, err_msg=str(spec))
+            closed = [(t.entry, t.exit, t.side, t.exit_price) for t in fast.trades if t.exit is not None]
+            assert [c[:3] for c in closed] == [t[:3] for t in trades], spec
+            np.testing.assert_allclose([c[3] for c in closed], [t[3] for t in trades])
+            traded += len(closed)
+            reasons |= {t.reason for t in fast.trades}
+    assert traded > 2000
+    assert reasons == {"signal", "time", "stop", "target", "open"}
+
+
+def test_never_sees_the_future():
+    """Cutting off later bars must not change any earlier decision or result."""
+    full = synthetic("X", 5, n=800)
+    for cut in (500, 651):
+        short = full.head(cut)
+        for spec in SPECS:
+            a, b = signals(spec, full, 365.25), signals(spec, short, 365.25)
+            for field in ("entry", "exit_long", "exit_short", "size", "atr"):
+                np.testing.assert_allclose(getattr(a, field)[:cut], getattr(b, field), rtol=1e-9, err_msg=f"{field} {spec}")
+            ra, rb = (backtest.run(x, s, spec, COST, BORROW) for x, s in ((full, a), (short, b)))
+            np.testing.assert_allclose(ra.equity[:cut], rb.equity, rtol=1e-9, err_msg=str(spec))
+
+
+def test_pending_order_is_what_happens_next():
+    """What the engine says it will do at the next open is what it does once that bar exists."""
+    full, seen = synthetic("X", 6, n=600), set()
+    for spec in SPECS[:60]:
+        sig = signals(spec, full, 365.25)
+        whole = backtest.run(full, sig, spec, COST, BORROW)
+        opened = {t.entry: t.side for t in whole.trades}
+        closed = {t.exit for t in whole.trades if t.reason in ("signal", "time")}
+        for cut in range(400, 600, 7):
+            short = full.head(cut)
+            pending = backtest.run(short, signals(spec, short, 365.25), spec, COST, BORROW).pending
+            seen.add(pending)
+            if pending == "exit":
+                assert cut in closed, spec
+            elif pending:
+                assert opened.get(cut) == {"buy": 1, "sell short": -1}[pending], spec
+            else:
+                assert cut not in closed and cut not in opened, spec
+    assert seen == {None, "buy", "sell short", "exit"}
+
+
+def hand_made(rows):
+    o, h, l, c = map(np.array, zip(*rows))
+    n = len(rows)
+    bars = Bars("H", np.arange(n) * 86400, o, h, l, c, np.ones(n))
+    entry = np.zeros(n, dtype=int)
+    entry[0] = 1
+    never = np.zeros(n, dtype=bool)
+    return bars, Signals(entry, never, never, np.ones(n), np.full(n, 10.0))
+
+
+def test_gap_through_stop_fills_at_the_open():
+    spec = {"stop": {"kind": "fixed", "atr": 1.0}, "take_atr": None, "max_hold": None}
+    bars, sig = hand_made([(100.0, 101.0, 99.0, 100.0), (100.0, 101.0, 99.0, 100.0), (80.0, 81.0, 79.0, 80.0)])
+    trade = backtest.run(bars, sig, spec, 0.0).trades[0]
+    assert (trade.exit, trade.exit_price, trade.reason) == (2, 80.0, "stop")
+
+
+def test_stop_wins_when_a_bar_touches_both_levels():
+    spec = {"stop": {"kind": "fixed", "atr": 1.0}, "take_atr": 1.0, "max_hold": None}
+    bars, sig = hand_made([(100.0, 101.0, 99.0, 100.0), (100.0, 115.0, 85.0, 100.0), (100.0, 101.0, 99.0, 100.0)])
+    trade = backtest.run(bars, sig, spec, 0.0).trades[0]
+    assert (trade.exit, trade.exit_price, trade.reason) == (1, 90.0, "stop")
+
+
+def test_a_short_can_be_wiped_out_but_not_resurrected():
+    spec = {"stop": None, "take_atr": None, "max_hold": 2}
+    bars, sig = hand_made([(100.0, 101.0, 99.0, 100.0), (100.0, 400.0, 99.0, 390.0), (390.0, 400.0, 380.0, 390.0),
+                           (50.0, 51.0, 49.0, 50.0), (50.0, 51.0, 49.0, 50.0)])
+    sig.entry[:] = -1
+    result = backtest.run(bars, sig, spec, 0.0)
+    assert len(result.trades) == 1 and result.equity[-1] == pytest.approx(backtest.RUIN) and result.pending is None
+
+
+def test_indicator_cache_survives_threads(monkeypatch):
+    """The web app reads charts while research runs on the same bars."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tradebrain import indicators
+    monkeypatch.setattr(indicators, "CACHE_LIMIT", 3)
+    bars = synthetic("X", 1, n=400)
+    want = {n: indicators.ind(synthetic("X", 1, n=400), "sma", n) for n in range(5, 25)}
+    with ThreadPoolExecutor(8) as pool:
+        for n, got in pool.map(lambda i: (5 + i % 20, indicators.ind(bars, "sma", 5 + i % 20)), range(4000)):
+            np.testing.assert_array_equal(got, want[n])
