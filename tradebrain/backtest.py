@@ -5,7 +5,9 @@ Fill rules, chosen to be pessimistic wherever daily bars are ambiguous:
   - stops and targets work inside the bar; a gap through the level fills at the open;
   - if a bar touches both the stop and the target, the stop is assumed to come first;
   - every fill pays `cost` (commission + slippage) on its notional; shorts also pay borrow, and
-    longs pay `carry_long` where holding is financed (CFDs).
+    longs pay `carry_long` where holding is financed (CFDs);
+  - with `spread`, prices are bids: longs buy at the ask, shorts buy back at the ask, and a short's
+    stop is set off by the ask, all at the spread of that time of day.
 """
 
 from __future__ import annotations
@@ -44,11 +46,18 @@ class Result:
 
 
 def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float = 0.0, start: int = 1,
-        carry_long: float = 0.0) -> Result:
-    """Trade `sig` with no fill before bar index `start`."""
+        carry_long: float = 0.0, spread: tuple[np.ndarray, np.ndarray] | None = None) -> Result:
+    """Trade `sig` with no fill before bar index `start`.
+
+    `spread` is each bar's spread as a fraction of price: (at its open, on average inside it).
+    """
     n = len(bars)
     start = max(start, 1)
     opens, highs, lows, closes = bars.open, bars.high, bars.low, bars.close
+    ask_open, ask_high, ask_low = opens, highs, lows
+    if spread is not None:
+        ask_open, ask_low = opens * (1 + spread[0]), lows * (1 + spread[1])
+        ask_high = np.maximum(highs * (1 + spread[1]), ask_open)
     equity, exposure = np.ones(n), np.zeros(n)
     trades: list[Trade] = []
     entries = np.flatnonzero(sig.entry)
@@ -67,7 +76,8 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
             cursor = decided + 1
             continue
         equity[filled:i] = cash
-        price = opens[i]
+        price = ask_open[i] if side > 0 else opens[i]
+        out_open, out_high, out_low = (opens, highs, lows) if side > 0 else (ask_open, ask_high, ask_low)  # what an exit gets
         units = cash * size / price
 
         # The planned exit: first exit signal while holding, or the time limit.
@@ -79,7 +89,7 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
         last = min(planned, n)
 
         # An earlier stop or target inside bars i..last-1.
-        out, out_price = planned, opens[planned] if planned < n else closes[-1]
+        out, out_price = planned, out_open[planned] if planned < n else closes[-1]
         hit_stop = hit_take = n
         if stop is not None:
             if stop["kind"] == "trail":
@@ -88,22 +98,22 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
                 level = side * best - side * stop["atr"] * atr
             else:
                 level = np.full(last - i, price - side * stop["atr"] * atr)
-            touched = np.flatnonzero(lows[i:last] <= level if side > 0 else highs[i:last] >= level)
+            touched = np.flatnonzero(lows[i:last] <= level if side > 0 else out_high[i:last] >= level)
             if len(touched):
                 hit_stop = i + touched[0]
         if take is not None:
             target = price + side * take * atr
-            touched = np.flatnonzero(highs[i:last] >= target if side > 0 else lows[i:last] <= target)
+            touched = np.flatnonzero(highs[i:last] >= target if side > 0 else out_low[i:last] <= target)
             if len(touched):
                 hit_take = i + touched[0]
         inside = min(hit_stop, hit_take) < last
         if inside and hit_stop <= hit_take:
             out, reason = hit_stop, "stop"
-            out_price = side * min(side * opens[out], side * level[out - i])
+            out_price = side * min(side * out_open[out], side * level[out - i])
             out_price = max(out_price, 0.0)
         elif inside:
             out, reason = hit_take, "target"
-            out_price = max(side * opens[out], side * target) * side
+            out_price = max(side * out_open[out], side * target) * side
 
         # Mark to market at each close, then settle.
         held = np.arange(1, min(out, n) - i + 1)

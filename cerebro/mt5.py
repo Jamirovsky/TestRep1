@@ -196,24 +196,31 @@ def buscar(simbolo: str, intervalo: str, desde: int) -> Bars:
     return Bars(simbolo, *(getattr(b, c)[min(k, len(b) - 2):] for c in ("ts", *data.FIELDS)))
 
 
-def _spread_dos_ticks(mt5, simbolo: str, r) -> float | None:
-    """O spread mediano, em pontos, em 20 momentos espalhados pelos últimos dez dias de barras."""
-    recentes = r["time"][r["time"] > r["time"][-1] - 10 * 86400]
-    medidos = []
-    for t in recentes[np.linspace(0, len(recentes) - 1, 20).astype(int)]:
-        ticks = mt5.copy_ticks_from(simbolo, int(t), 300, mt5.COPY_TICKS_INFO)
-        if ticks is not None and len(ticks):
-            bons = ticks[(ticks["bid"] > 0) & (ticks["ask"] >= ticks["bid"])]
+def _spread_dos_ticks(mt5, simbolo: str, r) -> list[float | None]:
+    """O spread mediano, em pontos, nos primeiros 5 minutos de cada quarto de hora do dia, nos últimos 15 dias úteis.
+
+    À volta da mudança do dia o spread pode ser dezenas de vezes maior, e é nessa altura que muitas ideias parecem boas demais.
+    """
+    dias = [d for d in np.unique(r["time"] // 86400) if (d + 3) % 7 < 5][-15:]
+    ponto, medidos = mt5.symbol_info(simbolo).point, [[] for _ in range(96)]
+    for dia in dias:
+        for q in range(96):
+            t = int(dia * 86400 + q * 900)
+            ticks = mt5.copy_ticks_from(simbolo, t, 200, mt5.COPY_TICKS_INFO)
+            if ticks is None or not len(ticks):
+                continue
+            bons = ticks[(ticks["time"] < t + 300) & (ticks["bid"] > 0) & (ticks["ask"] >= ticks["bid"])]
             if len(bons):
-                medidos.append(float(np.median(bons["ask"] - bons["bid"])))
-    return float(np.median(medidos)) / mt5.symbol_info(simbolo).point if medidos else None
+                medidos[q].append(float(np.median(bons["ask"] - bons["bid"])) / ponto)
+    return [float(np.median(m)) if len(m) >= 3 else None for m in medidos]
 
 
-def custos(info, r, comissao_bps: float = 0.0, spread_ticks: float | None = None) -> dict:
-    """O que esta corretora cobra: meio spread, derrapagem e comissão por execução, e swap por ano."""
+def custos(info, r, comissao_bps: float = 0.0, spread_dia: list[float | None] = ()) -> dict:
+    """O que esta corretora cobra: spread a cada hora, derrapagem e comissão por execução, e swap por ano."""
     preco, ponto = float(np.median(r["close"][-2000:])), info.point
     # A barra guarda o spread mais baixo que teve, muitas vezes 0. Conta o maior entre as barras e os ticks, e nunca menos de 1 ponto.
-    vistos = float(np.median(r["spread"][-5000:]))
+    vistos, medidos = float(np.median(r["spread"][-5000:])), [x for x in spread_dia if x is not None]
+    spread_ticks = float(np.median(medidos)) if medidos else None
     if spread_ticks is None and vistos == 0:
         vistos = float(info.spread)
     spread = max(vistos, spread_ticks or 0.0, 1.0)
@@ -230,8 +237,15 @@ def custos(info, r, comissao_bps: float = 0.0, spread_ticks: float | None = None
                  else -swap / por_lote[info.swap_mode] * 365 if info.swap_mode in por_lote else SWAP_DESCONHECIDO)
         return round(max(custo, 0.0), 5)  # um swap a favor não conta: a corretora pode tirá-lo
 
-    return {"fill_bps": round((spread * ponto * (0.5 + DERRAPAGEM)) / preco * 1e4 + comissao_bps, 4), "long_annual": por_ano(info.swap_long),
-            "short_annual": por_ano(info.swap_short), "spread_pontos": round(spread, 2), "preco": preco, "digitos": info.digits}
+    bps = lambda pontos: pontos * ponto / preco * 1e4
+    out = {"fill_bps": round(bps(spread * (0.5 + DERRAPAGEM)) + comissao_bps, 4), "long_annual": por_ano(info.swap_long),
+           "short_annual": por_ano(info.swap_short), "spread_pontos": round(spread, 2), "preco": preco, "digitos": info.digits}
+    if medidos:
+        dia = [max(x, spread) if x is not None else spread for x in spread_dia]
+        pior = int(np.argmax(dia))
+        out |= {"spread_day": [round(bps(x), 4) for x in dia], "other_bps": round(bps(spread * DERRAPAGEM) + comissao_bps, 4),
+                "pior_spread": round(dia[pior], 2), "pior_hora": f"{pior // 4:02d}:{pior % 4 * 15:02d}"}
+    return out
 
 
 def mercado(nomes: list[str], intervalo: str, comissao_bps: float = 0.0) -> tuple[list[Bars], dict]:

@@ -137,6 +137,7 @@ class Lab:
         self.borrow_annual = borrow_annual
         self.costs = costs or {}  # symbol -> what this broker charges for it, where that is known
         self.per_year = float(np.median([bars_per_year(b.ts) for b in bars]))
+        self._spreads: dict[int, tuple[np.ndarray, np.ndarray]] = {}  # by bars, which live as long as the lab
         self._measured: dict[str, tuple[float, np.ndarray]] = {}
         self.latest: tuple[str, Track] | None = None  # the last strategy measured, for whoever is watching
         self.dev = []
@@ -153,10 +154,22 @@ class Lab:
     def run(self, spec: dict, b: Bars, start: int = 1, cost_multiple: float = 1.0) -> backtest.Result:
         """One symbol, at that symbol's own costs."""
         own = self.costs.get(b.symbol, {})
-        cost = own["fill_bps"] / 1e4 if "fill_bps" in own else self.cost
+        cost, spread = own["fill_bps"] / 1e4 if "fill_bps" in own else self.cost, None
+        if "spread_day" in own:  # the spread is charged by the hour, so what is left per fill is slippage and commission
+            cost, spread = own["other_bps"] / 1e4, tuple(cost_multiple * s for s in self._spread(b, own["spread_day"]))
         return backtest.run(b, signals(spec, b, self.per_year), spec, cost * cost_multiple,
                             own.get("short_annual", self.borrow_annual) / self.per_year, start,
-                            own.get("long_annual", 0.0) / self.per_year)
+                            own.get("long_annual", 0.0) / self.per_year, spread)
+
+    def _spread(self, b: Bars, day: list[float]) -> tuple[np.ndarray, np.ndarray]:
+        """(at the open, on average inside) for each bar, from the spread in basis points of each quarter hour of the day."""
+        if id(b) not in self._spreads:
+            quarter = b.ts // 900 % 96
+            covered = int(np.clip(np.median(np.diff(b.ts)) // 900, 1, 96))
+            rates = np.array(day) / 1e4
+            inside = np.mean([np.roll(rates, -k) for k in range(covered)], axis=0)
+            self._spreads[id(b)] = rates[quarter], inside[quarter]
+        return self._spreads[id(b)]
 
     def track(self, spec: dict, bars: list[Bars], starts: list[int], cost_multiple: float = 1.0) -> Track:
         results, series = {}, {}

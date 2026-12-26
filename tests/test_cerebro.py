@@ -91,17 +91,33 @@ def test_spread_quando_as_barras_trazem_zeros():
     r = barras_mt5(1.0, 0)
     r["spread"][::25] = 17  # como no EURUSD da Capital Point: quase todas a 0 e umas poucas a 17
     par = info(point=1e-5, currency_base="EUR", currency_margin="EUR")
-    assert mt5.custos(par, r, 0, 1.0)["spread_pontos"] == 1
-    assert mt5.custos(par, r, 0, None)["spread_pontos"] == 30  # sem ticks, o spread de agora
-    assert mt5.custos(info(), barras_mt5(4000.0, 5), 0, 7.0)["spread_pontos"] == 7
+    assert mt5.custos(par, r, 0, [1.0] * 96)["spread_pontos"] == 1
+    assert mt5.custos(par, r, 0, [None] * 96)["spread_pontos"] == 30  # sem ticks, o spread de agora
+    assert mt5.custos(info(), barras_mt5(4000.0, 5), 0, [7.0] * 96)["spread_pontos"] == 7
 
 
-def test_o_spread_dos_ticks_e_lido_em_varios_dias():
-    ticks = np.array([(1.0, 1.00002), (0.0, 1.0)], dtype=[("bid", float), ("ask", float)])
-    falso = SimpleNamespace(COPY_TICKS_INFO=1, copy_ticks_from=lambda *a: ticks, symbol_info=lambda s: info(point=1e-5))
-    assert mt5._spread_dos_ticks(falso, "EURUSD", barras_mt5(1.0, 0)) == pytest.approx(2)
-    falso.copy_ticks_from = lambda *a: None
-    assert mt5._spread_dos_ticks(falso, "EURUSD", barras_mt5(1.0, 0)) is None
+def test_o_spread_e_medido_por_quarto_de_hora():
+    def ticks(simbolo, t, quantos, tipo):
+        largo = 45e-5 if t // 3600 % 24 == 1 else 2e-5
+        if t // 3600 % 24 == 5:
+            t += 3600  # mercado parado: o MT5 devolve o tick seguinte, que não conta
+        return np.array([(t, 1.0, 1.0 + largo), (t, 0.0, 1.0)], dtype=[("time", int), ("bid", float), ("ask", float)])
+    falso = SimpleNamespace(COPY_TICKS_INFO=1, copy_ticks_from=ticks, symbol_info=lambda s: info(point=1e-5))
+    dia = mt5._spread_dos_ticks(falso, "GBPUSD", barras_mt5(1.0, 0))
+    assert dia[4:8] == pytest.approx([45] * 4) and dia[0] == pytest.approx(2) and dia[20:24] == [None] * 4
+    c = mt5.custos(info(point=1e-5), barras_mt5(1.0, 0), 0.1, dia)
+    assert c["pior_hora"] == "01:00" and c["spread_day"][4] == pytest.approx(4.5) and c["spread_day"][20] == pytest.approx(0.2)
+    assert c["other_bps"] == pytest.approx(0.02 + 0.1) and c["fill_bps"] == pytest.approx(0.12 + 0.1)
+
+
+def test_entrar_na_mudanca_do_dia_paga_o_spread_dessa_hora(of):
+    mercado_inventado(of, barras=6000)
+    lab, plano = of.lab("demo-H1"), [2.0] * 96
+    spec = CLASSICS[2] | {"entry": [{"block": "sma_side", "params": {"n": 20}}, {"block": "session", "params": {"start": 0, "hours": 1}}], "exit": [], "max_hold": 5}
+    corre = lambda dia: type(lab)(lab.full, lab.holdout_start, 5, 0.0, {"DEMO1": {"fill_bps": 1.0, "other_bps": 0.0, "spread_day": dia}}).develop(spec).results["DEMO1"]
+    normal, a_uma, ao_meio_dia = corre(plano), corre(plano[:4] + [90.0] * 4 + plano[8:]), corre(plano[:48] + [90.0] * 4 + plano[52:])
+    assert {int(lab.dev[0].ts[t.entry]) // 3600 % 24 for t in normal.trades} == {1}
+    assert a_uma.equity[-1] < 0.9 * normal.equity[-1] and ao_meio_dia.equity[-1] == pytest.approx(normal.equity[-1], rel=0.05)
 
 
 @pytest.mark.parametrize("modo, mais, preco, swap, anual", [

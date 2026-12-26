@@ -116,6 +116,7 @@ def mercados(of, job, q, corpo):
                     "simbolos": [{"nome": b.symbol, "barras": len(b), "de": iso(b.ts[0])[:10], "ate": iso(b.ts[-1]), "ultimo": float(b.close[-1]),
                                   "linha": [round(float(x / b.close[-1]), 4) for x in b.close[-120:]],
                                   "custo_bps": lab.costs.get(b.symbol, {}).get("fill_bps", lab.cost * 1e4), "swap_compra": lab.costs.get(b.symbol, {}).get("long_annual"),
+                                  **{k: lab.costs.get(b.symbol, {}).get(k) for k in ("spread_pontos", "pior_spread", "pior_hora")},
                                   "swap_venda": lab.costs.get(b.symbol, {}).get("short_annual")} for b in lab.full]})
     return {"mercados": out, "grupos": {g: {"simbolos": s, "nome": n} for g, (s, n) in GRUPOS.items()}, "intervalos": TIMEFRAMES}
 

@@ -135,7 +135,10 @@ def write_csv(bars: Bars, path: Path) -> None:
 
 
 def read_costs(folder: Path) -> dict[str, dict]:
-    """What the broker charges per symbol (fill_bps, long_annual, short_annual), if the folder says."""
+    """What the broker charges per symbol (fill_bps, long_annual, short_annual), if the folder says.
+
+    Where the spread by time of day is known: spread_day (96 quarter hours, in basis points) and other_bps.
+    """
     path = folder / "costs.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 

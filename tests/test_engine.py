@@ -169,3 +169,22 @@ def test_indicator_cache_survives_threads(monkeypatch):
     with ThreadPoolExecutor(8) as pool:
         for n, got in pool.map(lambda i: (5 + i % 20, indicators.ind(bars, "sma", 5 + i % 20)), range(4000)):
             np.testing.assert_array_equal(got, want[n])
+
+
+def test_spread_by_time_of_day():
+    """Longs pay the spread going in, shorts coming out, and a wide ask alone can stop a short."""
+    n = 8
+    flat = np.full(n, 100.0)
+    bars = Bars("X", np.arange(n, dtype=np.int64) * 3600, flat, flat + 0.1, flat - 0.1, flat, flat)
+    spec = {"mode": "both", "entry": [], "exit": [], "stop": None, "take_atr": None, "max_hold": 2, "vol_target": None}
+
+    def go(side, wide_bar, stop=None):
+        entry = np.zeros(n, dtype=int)
+        entry[1] = side  # filled at the open of bar 2, out at the open of bar 4
+        never, wide = np.zeros(n, dtype=bool), np.where(np.arange(n) == wide_bar, 0.01, 0.0)
+        return backtest.run(bars, Signals(entry, never, never, np.ones(n), np.ones(n)), spec | {"stop": stop}, 0.0, spread=(wide, wide)).trades[0]
+
+    assert go(1, 2).pnl == pytest.approx(-0.01 / 1.01) and go(1, 4).pnl == 0
+    assert go(-1, 2).pnl == 0 and go(-1, 4).pnl == pytest.approx(-0.01)
+    stopped = go(-1, 3, {"kind": "fixed", "atr": 0.5})
+    assert (stopped.reason, stopped.exit) == ("stop", 3) and stopped.pnl == pytest.approx(-0.01)
