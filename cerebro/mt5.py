@@ -32,6 +32,7 @@ BARRAS = {"15m": 80_000, "30m": 60_000, "1h": 40_000, "4h": 20_000, "1d": 6_000}
 EXECUTAVEIS = ("terminal64.exe", "metatester64.exe", "MetaEditor64.exe")
 DERRAPAGEM = 0.1  # parte do spread somada a cada execução
 SWAP_DESCONHECIDO = 0.03
+PAUSA = 0.25  # segundos entre dias de ticks
 _trinco = threading.RLock()  # um pedido de cada vez ao terminal
 _pasta: Path | None = None
 _so_ler = False  # o terminal é do dono e pode ter robôs: só preços
@@ -206,6 +207,7 @@ def _spread_dos_ticks(mt5, simbolo: str, r) -> list[float | None]:
     dias = [d for d in np.unique(r["time"] // 86400) if (d + 3) % 7 < 5][-10:]
     ponto, medidos = mt5.symbol_info(simbolo).point, [[] for _ in range(96)]
     for dia in dias:
+        time.sleep(PAUSA)  # o terminal pode ter robôs a trabalhar
         for q in range(96):
             t = int(dia * 86400 + q * 900)
             ticks = mt5.copy_ticks_from(simbolo, t, 200, mt5.COPY_TICKS_INFO)
@@ -255,7 +257,7 @@ def mercado(nomes: list[str], intervalo: str, comissao_bps: float = 0.0) -> tupl
     """(barras, custos) dos símbolos que a corretora tem, com história suficiente."""
     barras, cobra = [], {}
     with ligado() as mt5:
-        for simbolo in encontrar(nomes, [s.name for s in mt5.symbols_get() or ()]).values():
+        for simbolo in encontrar(nomes, [s.name for nome in nomes for s in mt5.symbols_get(f"{nome}*") or ()]).values():
             r = _barras(mt5, simbolo, intervalo, BARRAS[intervalo])
             barras.append(para_barras(simbolo, r))
             cobra[simbolo] = custos(mt5.symbol_info(simbolo), r, comissao_bps, _spread_dos_ticks(mt5, simbolo, r))

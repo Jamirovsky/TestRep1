@@ -96,7 +96,8 @@ def test_spread_quando_as_barras_trazem_zeros():
     assert mt5.custos(info(), barras_mt5(4000.0, 5), 0, [7.0] * 96)["spread_pontos"] == 7
 
 
-def test_o_spread_e_medido_por_quarto_de_hora():
+def test_o_spread_e_medido_por_quarto_de_hora(monkeypatch):
+    monkeypatch.setattr(mt5, "PAUSA", 0)
     def ticks(simbolo, t, quantos, tipo):
         largo = 45e-5 if t // 3600 % 24 == 1 else 2e-5
         if t // 3600 % 24 == 5:
