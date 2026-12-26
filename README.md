@@ -1,5 +1,7 @@
 # TradeBrain
 
+> **Cérebro** (português): a plataforma visual por cima deste motor, ligada ao MetaTrader 5. Ver [docs/cerebro.md](docs/cerebro.md).
+
 A trading research brain that works by itself. It picks markets, invents strategies, tests them
 honestly, follows the best with pretend money, remembers everything, and tells you what it did
 and why. It runs on your own computer, with a web app and a command line.
@@ -53,8 +55,8 @@ look for a new market, rest. Each market goes through the same life: study it, f
 alone could do there, examine the best ideas, then leave it alone until new prices arrive. Three
 switches on the Home page control what it may do without asking.
 
-**Inventing.** A strategy is a small recipe made of 14 building blocks (trend, momentum,
-breakout, reversion, volatility, volume) plus exits, stops, targets and position sizing. The
+**Inventing.** A strategy is a small recipe made of 23 building blocks (trend, momentum,
+breakout, reversion, volatility, volume, patterns, time of day) plus exits, stops, targets and position sizing. The
 brain starts from textbook ideas, then mutates, combines and simplifies them.
 
 **Not going round in circles.** It keeps the best strategy *of each kind*, and:

@@ -13,18 +13,18 @@ from pathlib import Path
 
 import numpy as np
 
-from . import backtest, data
+from . import data
 from .brain import Brain
 from .data import Bars, DataError, iso
 from .evaluate import WARMUP, Lab, Track, luck_adjusted
 from .luck import LuckLine
 from .memory import Memory
-from .strategy import BLOCKS, describe, normalize, signals
+from .strategy import BLOCKS, describe, normalize
 
 HOLDOUT_SHARE = 0.25
 MIN_BARS = 600
-COST_BPS = {"yahoo": 3.0, "binance": 12.0, "csv": 5.0, "synthetic": 5.0}  # per fill: commission + slippage
-BORROW = {"yahoo": 0.01, "binance": 0.05, "csv": 0.01, "synthetic": 0.0}  # yearly cost of being short
+COST_BPS = {"yahoo": 3.0, "binance": 12.0, "csv": 5.0, "synthetic": 5.0, "mt5": 3.0}  # per fill: commission + slippage
+BORROW = {"yahoo": 0.01, "binance": 0.05, "csv": 0.01, "synthetic": 0.0, "mt5": 0.03}  # yearly cost of being short
 
 
 class Workspace:
@@ -44,7 +44,7 @@ class Workspace:
         return self.home / "data" / universe
 
     def create(self, name: str, bars: list[Bars], source: str, interval: str, fetch_from: int | None = None,
-               cost_bps: float | None = None, borrow_annual: float | None = None) -> dict:
+               cost_bps: float | None = None, borrow_annual: float | None = None, costs: dict | None = None) -> dict:
         """Register a universe and seal its holdout. The cut date never moves afterwards."""
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", name):
             raise DataError("a universe name uses letters, digits, - and _ (40 at most)")
@@ -64,6 +64,8 @@ class Workspace:
                             f"over {WARMUP + 50} of them before {iso(cut)}")
         for b in bars:
             data.write_csv(b, self.folder(name) / f"{b.symbol}.csv")
+        if costs:
+            (self.folder(name) / "costs.json").write_text(json.dumps(costs, indent=1), encoding="utf-8")
         self.memory.add_universe(
             name=name, source=source, interval=interval, symbols=symbols, fetch_from=fetch_from, holdout_start=cut,
             cost_bps=COST_BPS[source] if cost_bps is None else cost_bps,
@@ -129,7 +131,8 @@ class Workspace:
         with self._lock:
             if key not in self._labs or self._labs[key][0] != stamp:
                 bars = [data.read_csv(p, s) for p, s in zip(paths, u["symbols"])]
-                self._labs[key] = (stamp, Lab(bars, u["holdout_start"], u["cost_bps"], u["borrow_annual"]))
+                self._labs[key] = (stamp, Lab(bars, u["holdout_start"], u["cost_bps"], u["borrow_annual"],
+                                               data.read_costs(self.folder(name))))
             return self._labs[key][1]
 
     def brain(self, name: str, seed: int | None = None) -> Brain:
@@ -213,7 +216,7 @@ def positions(lab: Lab, spec: dict, bars: list[Bars], starts: list[int]) -> list
     """What the strategy holds now and what it would order for the next open."""
     out = []
     for b, start in zip(bars, starts):
-        res = backtest.run(b, signals(spec, b, lab.per_year), spec, lab.cost, lab.borrow_annual / lab.per_year, start)
+        res = lab.run(spec, b, start)
         held = res.trades[-1] if res.trades and res.trades[-1].exit is None else None
         out.append({"symbol": b.symbol, "as_of": iso(b.ts[-1]), "last_price": float(b.close[-1]),
                     "holding": {1: "long", -1: "short"}[held.side] if held else "flat",

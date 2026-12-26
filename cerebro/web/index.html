@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cérebro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' y='5' width='3' height='7' fill='none' stroke='%23d28e05' stroke-width='1.5'/%3E%3Cpath d='M4.5 2v3M4.5 12v2M11.5 1v3M11.5 11v3' stroke='%23d28e05' stroke-width='1.5'/%3E%3Crect x='10' y='4' width='3' height='7' fill='%23d28e05'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --page: #101112; --surface: #191919; --raised: #222324; --ink: #efefef; --ink-2: #9c9c9c; --grid: #2b2c2d; --axis: #474747;
+  --border: rgba(255,255,255,.1); --wash: rgba(255,255,255,.05);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --mute: #5b5d5f;
+  --up: #00a888; --down: #eb6263; --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  --lamp: #f2b035; --lamp-ink: #1c1300; --cold: #338ced; --hot: #eb6263; --mid: #383838;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --page: #f3f3f1; --surface: #fff; --raised: #f7f7f5; --ink: #191919; --ink-2: #636363; --grid: #e7e7e7; --axis: #c2c2c2;
+    --border: rgba(11,11,11,.13); --wash: rgba(11,11,11,.045);
+    --s1: #257de0; --s2: #f47230; --s3: #00917a; --mute: #b3b3b3;
+    --up: #00917a; --down: #dc3c3d; --lamp: #c98600; --lamp-ink: #fff; --cold: #257de0; --hot: #ec4647; --mid: #efefef;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scrollbar-color: var(--axis) transparent; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3 { margin: 0; line-height: 1.25; font-weight: 600; text-wrap: balance; }
+h1 { font-size: 24px; } h2 { font-size: 15px; } h3 { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+p { margin: 0; max-width: 72ch; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--axis); }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.dim { color: var(--ink-2); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+
+header { position: sticky; top: 0; z-index: 5; background: var(--page); border-bottom: 1px solid var(--border); }
+.bar { max-width: 1560px; margin: 0 auto; padding: 8px 20px; display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
+.brand { font-weight: 650; font-size: 16px; text-decoration: none; }
+nav { display: flex; flex: 1; gap: 2px; flex-wrap: wrap; }
+nav a { padding: 6px 11px; border-radius: 5px; text-decoration: none; color: var(--ink-2); }
+nav a:hover { background: var(--wash); }
+nav a[aria-current] { color: var(--ink); background: var(--raised); }
+.power { display: flex; align-items: center; gap: 10px; }
+.lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--mute); flex: none; }
+.lamp.on { background: var(--lamp); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent); }
+main { max-width: 1560px; margin: 0 auto; padding: 20px 20px 56px; display: grid; gap: 16px; }
+
+button, select, input, textarea { font: inherit; color: inherit; }
+button, .btn { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap; }
+button:hover, .btn:hover { background: var(--raised); }
+button.main { background: var(--lamp); color: var(--lamp-ink); border-color: transparent; font-weight: 600; }
+button.main:hover { filter: brightness(1.07); }
+button:disabled { opacity: .45; cursor: default; }
+button.text { border: 0; background: none; padding: 4px 6px; color: var(--ink-2); }
+select, input:not([type=checkbox]), textarea { background: var(--page); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; max-width: 100%; }
+label { display: grid; gap: 3px; grid-template-columns: minmax(0, auto); max-width: 100%; font-size: 12.5px; color: var(--ink-2); justify-items: start; }
+label > * { font-size: 14px; color: var(--ink); }
+label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink); }
+
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 0; }
+.panel > h2 { margin-bottom: 10px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); align-items: start; }
+.half { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); align-items: start; }
+.stack { display: grid; gap: 16px; min-width: 0; }
+.row { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: end; }
+@media (max-width: 980px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+.now { display: grid; gap: 14px; }
+.now h1 { font-size: 26px; }
+.steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 0; padding: 0; }
+.steps li { border-top: 3px solid var(--grid); padding-top: 7px; color: var(--ink-2); font-size: 13px; }
+.steps li b { display: block; font-weight: 550; }
+.steps li.on { border-color: var(--lamp); color: var(--ink); }
+.steps li span { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.track { height: 5px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--lamp); transition: width .4s; }
+
+.plot { position: relative; }
+.plot canvas { display: block; width: 100%; }
+.tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; z-index: 3; max-width: 300px; font-variant-numeric: tabular-nums; }
+.tip b { font-weight: 600; }
+.key { display: flex; gap: 4px 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.key i.line { width: 16px; height: 2px; border-radius: 0; vertical-align: middle; }
+
+.rules { margin: 0; display: grid; gap: 8px; }
+.rules dt { font-size: 12.5px; color: var(--ink-2); }
+.rules dd { margin: 0; }
+.score { font-size: 34px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 12px 16px; }
+.facts div span { display: block; font-size: 12.5px; color: var(--ink-2); }
+.facts div b { font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+.scroll { overflow: auto; }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--ink-2); padding: 5px 14px 5px 0; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+th.num { text-align: right; }
+td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+.tag { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.tag svg { flex: none; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.checks li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; }
+.checks svg { margin-top: 3px; }
+.checks small { display: block; color: var(--ink-2); font-size: 13px; }
+.log { max-height: 430px; overflow-y: auto; display: grid; gap: 0; }
+.log article { padding: 10px 0; border-top: 1px solid var(--grid); }
+.log article:first-child { border-top: 0; padding-top: 0; }
+.log small { color: var(--ink-2); display: flex; justify-content: space-between; gap: 10px; }
+
+.heat { border-collapse: separate; border-spacing: 2px; width: auto; }
+.heat th { border: 0; padding: 4px 8px; }
+.heat td { border: 0; padding: 0; }
+.heat td > * { display: block; min-width: 48px; padding: 9px 5px; text-align: center; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.heat .pick { outline: 2px solid var(--lamp); outline-offset: -2px; font-weight: 700; }
+.empty { padding: 36px 16px; text-align: center; color: var(--ink-2); display: grid; gap: 14px; justify-items: center; }
+.note { border-left: 3px solid var(--lamp); padding: 4px 0 4px 12px; }
+.err { border: 1px solid var(--critical); border-radius: 6px; padding: 8px 12px; background: var(--surface); }
+.err.ok { border-color: var(--axis); }
+.cond { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; padding: 10px 0; border-top: 1px solid var(--grid); }
+.pre { white-space: pre-line; overflow-wrap: anywhere; }
+details summary { cursor: pointer; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="#/">Cérebro</a>
+  <nav id="nav"></nav>
+  <div class="power"><span class="lamp" id="lamp"></span><span id="estado" class="dim"></span><button id="ligar"></button></div>
+</div></header>
+<main id="main"></main>
+<script>
+"use strict";
+// ------------------------------------------------------------ ferramentas
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+function h(tag, attrs, ...filhos) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k in el && k !== "list" && typeof v !== "string") el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...filhos.flat(3).filter((f) => f !== null && f !== undefined && f !== false));
+  return el;
+}
+async function api(caminho, corpo) {
+  const r = await fetch(caminho, corpo ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) } : {});
+  const dados = await r.json();
+  if (!r.ok) throw new Error(dados.error || "o pedido falhou");
+  return dados;
+}
+const nf = (d) => new Intl.NumberFormat("pt-PT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const f2 = nf(2), f0 = nf(0), f1 = nf(1);
+const num = (x, f = f2) => x === null || x === undefined ? "–" : f.format(x);
+const pct = (x, d = 1) => x === null || x === undefined ? "–" : (x > 0 ? "+" : "") + nf(d).format(x * 100) + "%";
+const TF = { "15m": "M15", "30m": "M30", "1h": "H1", "4h": "H4", "1d": "D1", "5m": "M5" };
+const cor = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ETAPAS = { parado: "Em pausa", pensar: "A decidir o próximo passo", atualizar: "A buscar barras novas", mercado: "A abrir um mercado novo", inventar: "A inventar e a testar estratégias",
+  sorte: "A medir até onde chega a sorte", otimizar: "A otimizar parâmetros", exame: "Exame em dados nunca vistos", arrumar: "A fechar o estudo deste mercado", montar: "A escolher o par e o timeframe",
+  testar_mt5: "A confirmar no testador do MT5", seguir: "A abrir uma conta fictícia", rever: "A rever uma conta fictícia", descansar: "À espera de preços novos", erro: "Algo correu mal", mt5: "A falar com o MT5" };
+const PASSOS = [["Preços", ["atualizar", "mercado", "mt5"]], ["Inventar e testar", ["inventar"]], ["Medir a sorte", ["sorte"]], ["Otimizar", ["otimizar"]],
+  ["Exame", ["exame", "arrumar"]], ["Par, timeframe e EA", ["montar", "testar_mt5", "seguir", "rever"]]];
+const ICONES = { validated: ["--good", "M3 8.5l3.2 3L13 4.5"], promising: ["--warning", "M8 2.5v6M8 12v.6"], idea: ["--ink-2", "M4 8h8"], failed: ["--critical", "M4 4l8 8M12 4l-8 8"], rejected: ["--critical", "M4 4l8 8M12 4l-8 8"] };
+function icone(qual) {
+  const [c, d] = ICONES[qual], s = document.createElementNS(SVG, "svg"), p = document.createElementNS(SVG, "path");
+  s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", 14); s.setAttribute("height", 14); s.setAttribute("aria-hidden", "true");
+  p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", `var(${c})`); p.setAttribute("stroke-width", 2.2); p.setAttribute("stroke-linecap", "round");
+  s.append(p); return s;
+}
+const etiqueta = (c) => h("span", { class: "tag" }, icone(c.estado), c.estado_pt);
+const ligacao = (c) => h("a", { href: `#/estrategia/${encodeURIComponent(c.mercado)}/${c.id}` }, c.nome);
+const quando = (iso) => new Date(iso).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const dia = (t) => new Date(t * 1000).toLocaleString("pt-PT", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+const erroEm = (el) => (e) => { el.replaceChildren(h("div", { class: "err" }, e.message)); };
+function aviso(texto, bom) { const e = h("div", { class: bom ? "err ok" : "err", role: bom ? "status" : "alert" }, texto); $("main").prepend(e); setTimeout(() => e.remove(), 7000); }
+const fazer = (fn) => async (ev) => { const b = ev.currentTarget; b.disabled = true; try { await fn(); } catch (e) { aviso(e.message); } finally { b.disabled = false; } };
+const regras = (lista) => h("dl", { class: "rules" }, lista.map((r) => h("div", {}, h("dt", {}, r.rotulo), h("dd", {}, r.texto))));
+const factos = (lista) => h("div", { class: "facts" }, lista.map(([a, b]) => h("div", {}, h("span", {}, a), h("b", {}, b))));
+
+// ------------------------------------------------------------ gráficos
+function tela(altura, desenhar, apontar, nome) {
+  const c = h("canvas", { role: "img", "aria-label": nome || "gráfico" }), dica = h("div", { class: "tip", hidden: true }), caixa = h("div", { class: "plot" }, c, dica);
+  let rato = null;
+  const pintar = () => {
+    const w = caixa.clientWidth; if (!w) return;
+    const r = window.devicePixelRatio || 1;
+    c.style.height = altura + "px";
+    if (c.width !== Math.round(w * r) || c.height !== Math.round(altura * r)) { c.width = Math.round(w * r); c.height = Math.round(altura * r); }
+    const x = c.getContext("2d"); x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, altura); x.font = "12px 'Segoe UI', system-ui, sans-serif";
+    desenhar(x, w, altura, rato);
+  };
+  if (apontar) {
+    c.addEventListener("pointermove", (e) => {
+      const b = c.getBoundingClientRect(); rato = { x: e.clientX - b.left, y: e.clientY - b.top };
+      const t = apontar(rato, b.width, altura);
+      dica.hidden = !t;
+      if (t) { dica.replaceChildren(...[t].flat()); const l = rato.x > b.width / 2 ? rato.x - dica.offsetWidth - 14 : rato.x + 14; dica.style.left = Math.max(0, l) + "px"; dica.style.top = Math.min(altura - 40, Math.max(0, rato.y - 20)) + "px"; }
+      pintar();
+    });
+    c.addEventListener("pointerleave", () => { rato = null; dica.hidden = true; pintar(); });
+  }
+  new ResizeObserver(pintar).observe(caixa);
+  caixa.pintar = pintar;
+  return caixa;
+}
+function marcas(a, b, n = 4) {
+  const bruto = (b - a) / n || 1, p = 10 ** Math.floor(Math.log10(bruto)), passo = [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= bruto), out = [];
+  for (let v = Math.ceil(a / passo) * passo; v <= b + 1e-9; v += passo) out.push(Math.abs(v) < passo / 1e6 ? 0 : v);
+  return out;
+}
+function eixoY(x, a, b, y, w, dir, fmt) {
+  x.lineWidth = 1; x.textBaseline = "middle"; x.textAlign = "left";
+  for (const v of marcas(a, b)) { const p = Math.round(y(v)) + .5; x.strokeStyle = cor("--grid"); x.beginPath(); x.moveTo(0, p); x.lineTo(w - dir, p); x.stroke(); x.fillStyle = cor("--ink-2"); x.fillText(fmt(v), w - dir + 8, p); }
+}
+// Linhas: [{nome, cor, y:[...]}], todas com o mesmo número de pontos
+function linhas(series, { altura = 240, fmt = (v) => pct(v - 1, 0), rotulos, base = 1, divisao, fundo, legenda = true } = {}) {
+  const todos = series.flatMap((s) => s.y.filter((v) => v !== null)).concat(fundo ? [...fundo.a, ...fundo.b] : [], base === null ? [] : [base]);
+  let a = Math.min(...todos), b = Math.max(...todos); const f = (b - a) * .06 || .01; a -= f; b += f;
+  const n = Math.max(...series.map((s) => s.y.length)), D = 58, X = (i, w) => i / Math.max(1, n - 1) * (w - D), Y = (v, al) => al - 8 - (v - a) / (b - a) * (al - 16);
+  const c = tela(altura, (x, w, al, rato) => {
+    const y = (v) => Y(v, al);
+    eixoY(x, a, b, y, w, D, fmt);
+    if (fundo) { x.fillStyle = cor("--s1"); x.globalAlpha = .13; x.beginPath(); fundo.b.forEach((v, i) => x.lineTo(X(i, w), y(v))); [...fundo.a].reverse().forEach((v, i) => x.lineTo(X(n - 1 - i, w), y(v))); x.fill(); x.globalAlpha = 1; }
+    if (divisao) { const p = X(divisao.i, w); x.fillStyle = cor("--lamp"); x.globalAlpha = .08; x.fillRect(p, 0, w - D - p, al); x.globalAlpha = 1; x.strokeStyle = cor("--lamp"); x.beginPath(); x.moveTo(p, 0); x.lineTo(p, al); x.stroke(); x.fillStyle = cor("--ink-2"); x.textBaseline = "top"; x.textAlign = w - D - p > 130 ? "left" : "right"; x.fillText(divisao.nome, p + (x.textAlign === "left" ? 6 : -6), 2); }
+    x.lineWidth = 2; x.lineJoin = "round";
+    for (const s of series) { x.strokeStyle = cor(s.cor); x.beginPath(); let abre = true; s.y.forEach((v, i) => { if (v === null) { abre = true; return; } abre ? x.moveTo(X(i, w), y(v)) : x.lineTo(X(i, w), y(v)); abre = false; }); x.stroke(); }
+    if (rato && rato.x < w - D) { x.strokeStyle = cor("--axis"); x.lineWidth = 1; x.beginPath(); x.moveTo(rato.x, 0); x.lineTo(rato.x, al); x.stroke(); }
+  }, (r, w) => {
+    if (r.x > w - D) return null;
+    const i = Math.round(r.x / (w - D) * (n - 1));
+    return [rotulos ? h("div", { class: "dim" }, rotulos[i]) : "", ...series.filter((s) => s.y[i] !== null && s.y[i] !== undefined).map((s) => h("div", {}, h("b", {}, fmt === undefined ? "" : (base === 1 ? pct(s.y[i] - 1) : num(s.y[i]))), " " + s.nome))];
+  }, series.map((s) => s.nome).join(", "));
+  return h("div", { class: "stack", style: "gap:6px" }, legenda && series.length > 1 ? h("div", { class: "key" }, series.map((s) => h("span", {}, h("i", { class: "line", style: `background:var(${s.cor})` }), s.nome))) : null, c);
+}
+// Velas com as operações por cima. Subida: vela oca; descida: vela cheia.
+function grafVelas(altura) {
+  let g = null, a = 0, b = 1; const D = 66;
+  const caixa = tela(altura, (x, w, al, rato) => {
+    if (!g) return;
+    const n = g.velas.length, L = (w - D) / n, y = (v) => al - 12 - (v - a) / (b - a) * (al - 24), dec = b < 10 ? 4 : b < 1000 ? 2 : 0, corpo = Math.max(1, Math.min(14, L * .68));
+    eixoY(x, a, b, y, w, D, (v) => nf(dec).format(v));
+    for (const o of g.ops) {
+      const x1 = (Math.max(0, o.e) + .5) * L, fim = o.s === null ? n - 1 : Math.min(n - 1, o.s), x2 = (fim + .5) * L, c = cor(o.ganho > 0 ? "--up" : "--down");
+      x.fillStyle = c; x.globalAlpha = .09; x.fillRect(x1, 0, Math.max(2, x2 - x1), al); x.globalAlpha = 1;
+    }
+    g.velas.forEach(([o, hi, lo, c], i) => {
+      const m = Math.round((i + .5) * L) + .5, sobe = c >= o, t = y(Math.max(o, c)), alt = Math.max(1, Math.abs(y(o) - y(c)));
+      x.strokeStyle = x.fillStyle = cor(sobe ? "--up" : "--down"); x.lineWidth = 1; x.beginPath(); x.moveTo(m, y(hi)); x.lineTo(m, t); x.moveTo(m, t + alt); x.lineTo(m, y(lo)); x.stroke();
+      if (sobe && corpo > 3) x.strokeRect(m - corpo / 2, t, corpo, alt); else x.fillRect(m - corpo / 2, t, corpo, alt);
+    });
+    for (const o of g.ops) {
+      const x1 = (o.e + .5) * L, tem = o.s !== null && o.s < n, x2 = ((tem ? o.s : n - 1) + .5) * L;
+      x.strokeStyle = cor("--ink"); x.lineWidth = 1.5; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(x1, y(o.pe)); x.lineTo(x2, y(tem ? o.ps : g.velas[n - 1][3])); x.stroke(); x.setLineDash([]);
+      if (o.e >= 0 && o.e < n) { const p = y(o.pe), s = o.lado; x.fillStyle = cor("--lamp"); x.strokeStyle = cor("--surface"); x.lineWidth = 2; x.beginPath(); x.moveTo(x1, p); x.lineTo(x1 - 6, p + 11 * s); x.lineTo(x1 + 6, p + 11 * s); x.closePath(); x.stroke(); x.fill(); }
+      if (tem) { const p = y(o.ps); x.fillStyle = cor("--ink"); x.strokeStyle = cor("--surface"); x.lineWidth = 2; x.beginPath(); x.arc(x2, p, 4, 0, 7); x.stroke(); x.fill(); }
+    }
+    if (rato && rato.x < w - D) { x.strokeStyle = cor("--axis"); x.lineWidth = 1; const m = (Math.floor(rato.x / L) + .5) * L; x.beginPath(); x.moveTo(m, 0); x.lineTo(m, al); x.stroke(); }
+  }, (r, w) => {
+    if (!g || r.x > w - D) return null;
+    const i = Math.min(g.velas.length - 1, Math.floor(r.x / ((w - D) / g.velas.length))), [o, hi, lo, c] = g.velas[i], op = g.ops.find((t) => t.e <= i && (t.s === null || t.s >= i));
+    return [h("div", { class: "dim" }, dia(g.t[i])), h("div", {}, `A ${o}  F ${c}`), h("div", {}, `Mx ${hi}  Mn ${lo}`), op ? h("div", {}, h("b", {}, op.lado > 0 ? "Compra" : "Venda"), ` ${pct(op.ganho, 2)}`) : ""];
+  }, "velas com as operações da estratégia");
+  caixa.mostrar = (novo) => { g = novo; if (g) { a = Math.min(...g.velas.map((v) => v[2])); b = Math.max(...g.velas.map((v) => v[1])); } caixa.pintar(); };
+  return caixa;
+}
+const chaveVelas = () => h("div", { class: "key" }, h("span", {}, h("i", { style: "border-radius:0;background:none;border:1.5px solid var(--up)" }), "sobe"), h("span", {}, h("i", { style: "border-radius:0;background:var(--down)" }), "desce"),
+  h("span", {}, h("i", { style: "background:var(--lamp);clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:0" }), "entrada"), h("span", {}, h("i", { style: "background:var(--ink)" }), "saída"));
+
+// ------------------------------------------------------------ o que corre ao vivo
+const V = { n: 0, ideias: [], sorte: {}, ultima: null, amostra: null, agora: { etapa: "pensar" }, ligado: false, pedido: {}, ouvintes: new Set() };
+let velho = null;
+async function ouvir() {
+  try {
+    const d = await api(`/api/vivo?desde=${V.n}`);
+    if (d.n < V.n) V.ideias = [];
+    let decisao = false;
+    for (const e of d.novos) {
+      if (e.tipo === "ideia") { V.ideias.push({ id: e.id, nota: e.nota, ficou: e.ficou, nome: e.nome, mercado: e.mercado, tipo: "ideia" }); V.ultima = e; if (e.amostra) V.amostra = { ...e.amostra, nome: e.nome, id: e.id, mercado: e.mercado }; }
+      if (e.tipo === "combinacao") V.ideias.push({ id: e.id, nota: e.nota, nome: `Combinação ${e.i} de ${e.de}`, mercado: e.mercado, tipo: "combinacao" });
+      if (e.tipo === "sorte") V.sorte[e.mercado] = e.linha;
+      if (["decisao", "erro", "matriz", "otimizada", "exame"].includes(e.tipo)) decisao = true;
+    }
+    if (V.ideias.length > 1500) V.ideias.splice(0, V.ideias.length - 1500);
+    const acabou = V.pedido.active && !d.pedido.active;
+    V.n = d.n; V.agora = d.agora; V.ligado = d.ligado; V.pedido = d.pedido;
+    if (acabou && d.pedido.error) aviso(`Não deu para ${d.pedido.o_que || "fazer isso"}: ${d.pedido.error}`);
+    velho?.remove(); velho = null;
+    topo();
+    for (const f of V.ouvintes) f(decisao, d.novos.length > 0, acabou);
+  } catch {
+    if (!velho) { velho = h("div", { class: "err" }, "Perdi a ligação ao Cérebro. Confirma que o programa ainda está aberto neste computador."); $("main").prepend(velho); }
+  }
+  setTimeout(ouvir, document.hidden ? 4000 : 700);
+}
+function topo() {
+  const ativo = V.ligado || V.pedido.active;
+  $("lamp").className = "lamp" + (ativo && V.agora.etapa !== "descansar" ? " on" : "");
+  $("estado").textContent = V.pedido.active ? "a tratar do teu pedido" : V.ligado ? (V.agora.etapa === "descansar" ? "à espera de preços" : "a trabalhar") : "em pausa";
+  $("ligar").textContent = V.ligado ? "Pausar" : "Ligar o motor"; $("ligar").className = V.ligado ? "" : "main";
+}
+$("ligar").addEventListener("click", fazer(async () => { await api("/api/motor", { ligado: !V.ligado }); V.ligado = !V.ligado; topo(); }));
+
+// ------------------------------------------------------------ páginas
+const PAG = {};
+PAG[""] = async (main) => {
+  const titulo = h("h1"), porque = h("p", { class: "dim" }), prog = h("div", { class: "track", hidden: true }, h("i")), progTexto = h("span", { class: "dim" });
+  const passos = PASSOS.map(([n]) => h("li", {}, h("b", {}, n), h("span", {})));
+  const tv = grafVelas(330), tvNome = h("span", { class: "dim" });
+  const ideia = h("div", { class: "stack" }), nuvemNota = h("span", { class: "dim" });
+  const registo = h("div", { class: "log" }), destaques = h("div", { class: "scroll" }), estudos = h("div", { class: "stack", style: "gap:12px" });
+  let r = null;
+  const doMercado = () => { const m = V.agora.mercado || V.ideias.at(-1)?.mercado; return [m, V.ideias.filter((i) => i.mercado === m)]; };
+  const escala = (lista, luck) => { const v = lista.map((i) => i.nota).concat(luck ?? [], [0]); const hi = Math.max(...v) + .15; return [Math.max(-1.6, Math.min(...v) - .1), hi]; };
+  const linhaSorte = (m) => V.sorte[m] ?? r?.estudos.find((e) => e.mercado === m)?.sorte ?? null;
+  const D = 52;
+  const nuvem = tela(250, (x, w, al, rato) => {
+    const [m, lista] = doMercado(), luck = linhaSorte(m), [a, b] = escala(lista, luck), y = (v) => al - 8 - (Math.max(a, v) - a) / (b - a) * (al - 16), n = Math.max(120, lista.length);
+    eixoY(x, a, b, y, w, D, (v) => f1.format(v));
+    lista.forEach((i, k) => { const px = 6 + k / n * (w - D - 12), py = y(i.nota), viva = k === lista.length - 1;
+      x.fillStyle = cor(i.tipo === "combinacao" ? "--s3" : i.ficou ? "--s1" : "--mute"); x.strokeStyle = cor("--surface"); x.lineWidth = 2; x.globalAlpha = i.ficou || viva || i.tipo === "combinacao" ? 1 : .75;
+      x.beginPath(); x.arc(px, py, i.ficou ? 4.5 : 2.5, 0, 7); if (i.ficou) x.stroke(); x.fill(); x.globalAlpha = 1;
+      if (viva) { x.strokeStyle = cor("--lamp"); x.lineWidth = 2; x.beginPath(); x.arc(px, py, 8, 0, 7); x.stroke(); } });
+    if (luck !== null) { const p = y(luck); x.strokeStyle = cor("--ink-2"); x.lineWidth = 1.5; x.setLineDash([6, 4]); x.beginPath(); x.moveTo(0, p); x.lineTo(w - D, p); x.stroke(); x.setLineDash([]); x.fillStyle = cor("--ink"); x.textAlign = "left"; x.textBaseline = "bottom"; x.fillText(`Sorte pura: ${f2.format(luck)}`, 4, p - 4); }
+  }, (rt, w, al) => {
+    const [m, lista] = doMercado(); if (!lista.length) return null;
+    const k = Math.round((rt.x - 6) / (w - D - 12) * Math.max(120, lista.length)), i = lista[k]; if (!i) return null;
+    return [h("div", {}, h("b", {}, num(i.nota)), " de pontuação"), h("div", { class: "dim" }, i.nome), i.ficou ? h("div", {}, "Ficou como a melhor do seu género") : ""];
+  }, "pontuação de cada ideia testada");
+  main.append(
+    h("section", { class: "panel now" }, h("div", { class: "stack", style: "gap:6px" }, titulo, porque), prog, progTexto, h("ol", { class: "steps" }, passos)),
+    h("div", { class: "cols" },
+      h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, "O que o cérebro está a testar"), tvNome), tv, h("div", { style: "margin-top:8px" }, chaveVelas())),
+      h("section", { class: "panel" }, h("h2", {}, "Última ideia"), ideia)),
+    h("div", { class: "cols" },
+      h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, "Pontuação de cada ideia"), nuvemNota), nuvem,
+        h("div", { class: "key", style: "margin-top:8px" }, h("span", {}, h("i", { style: "background:var(--s1)" }), "guardada"), h("span", {}, h("i", { style: "background:var(--mute)" }), "posta de lado"), h("span", {}, h("i", { style: "background:var(--s3)" }), "otimização"))),
+      h("section", { class: "panel" }, h("h2", {}, "Decisões"), registo)),
+    h("div", { class: "cols" }, h("section", { class: "panel" }, h("h2", {}, "Melhores até agora"), destaques), h("section", { class: "panel" }, h("h2", {}, "Mercados em estudo"), estudos)));
+  const lento = async () => {
+    r = await api("/api/resumo");
+    const conta = [r.estudos.length + (r.estudos.length === 1 ? " mercado" : " mercados"), f0.format(r.ideias) + " ideias", r.estudos.filter((e) => e.sorte !== null).length + " medidos", "", r.estudos.reduce((s, e) => s + e.exames, 0) + " feitos", ""];
+    conta.forEach((c, i) => { passos[i].lastChild.textContent = c; });
+    registo.replaceChildren(...(r.decisoes.length ? r.decisoes.map((d) => h("article", {}, h("small", {}, h("span", {}, (ETAPAS[d.etapa] || d.etapa) + (d.mercado ? ` · ${d.mercado}` : "")), h("span", {}, quando(d.quando))), h("div", {}, d.resultado), h("div", { class: "dim" }, d.porque))) : [h("p", { class: "dim" }, "As decisões do motor, e o porquê de cada uma, aparecem aqui.")]));
+    destaques.replaceChildren(r.destaques.length ? tabela(r.destaques) : h("p", { class: "dim" }, "Ainda não há estratégias guardadas."));
+    estudos.replaceChildren(...r.estudos.map((e) => h("div", {}, h("div", { class: "head", style: "margin:0 0 4px" }, h("b", {}, e.mercado), h("span", { class: "dim" }, e.nota)), h("div", { class: "track" }, h("i", { style: `width:${e.fase === "estudado" ? 100 : Math.min(100, 100 * e.ideias / e.limite)}%` })))));
+    if (!r.estudos.length) estudos.replaceChildren(semMercado());
+  };
+  const rapido = (decisao, novidade) => {
+    const a = V.agora;
+    titulo.textContent = V.ligado || V.pedido.active || a.etapa === "erro" ? (ETAPAS[a.etapa] || "A trabalhar") + (a.mercado ? ` · ${a.mercado}` : "") : "Em pausa";
+    porque.textContent = a.porque || (V.ligado ? "" : "Liga o motor e ele escolhe sozinho o que estudar, testa, otimiza e explica cada passo.");
+    PASSOS.forEach(([, quais], i) => { passos[i].className = quais.includes(a.etapa) ? "on" : ""; });
+    prog.hidden = progTexto.hidden = !a.de; if (a.de) { prog.firstChild.style.width = Math.min(100, 100 * a.feito / a.de) + "%"; const min = Math.floor((Date.now() / 1000 - a.desde) / 60);
+      progTexto.textContent = `${f0.format(a.feito)} de ${f0.format(a.de)} ${a.texto || ""}${min ? `, há ${min} min nisto` : ""}`; }
+    if (novidade || rapido.primeira !== false) {
+      rapido.primeira = false;
+      if (V.amostra) { tv.mostrar(V.amostra); tvNome.textContent = `${V.amostra.nome} · ${V.amostra.simbolo}, ${V.amostra.mercado} · ${V.amostra.de.slice(0, 10)}`; } else tvNome.textContent = "à espera da primeira ideia";
+      const u = V.ultima;
+      if (u) ideia.replaceChildren(h("div", {}, h("a", { href: `#/estrategia/${encodeURIComponent(u.mercado)}/${u.id}` }, u.nome), h("div", { class: "dim" }, `Veio de: ${u.origem}`)),
+        h("div", { class: "row", style: "align-items:baseline" }, h("span", { class: "score" }, num(u.nota)), h("span", { class: "dim" }, u.ficou ? "guardada: a melhor do seu género" : "posta de lado")),
+        u.curva ? linhas([{ nome: "Capital", cor: "--s1", y: u.curva }], { altura: 110, legenda: false }) : null, regras(u.regras));
+      else ideia.replaceChildren(h("p", { class: "dim" }, "Cada ideia aparece aqui com as regras, a pontuação e a curva de capital."));
+      const [m, l] = doMercado(); nuvemNota.textContent = m ? `${m} · ${f0.format(l.length)} mais recentes` : ""; nuvem.pintar();
+    }
+    if (decisao) lento().catch(() => {});
+  };
+  V.ouvintes.add(rapido); rapido(false, true);
+  const relogio = setInterval(() => lento().catch(() => {}), 8000);
+  await lento();
+  return () => { V.ouvintes.delete(rapido); clearInterval(relogio); };
+};
+const semMercado = () => h("div", { class: "empty" }, h("p", {}, "Ainda não há preços para estudar. Liga o MT5 do cérebro, ou experimenta com um mercado inventado."),
+  h("div", { class: "row" }, h("a", { class: "btn", href: "#/definicoes" }, "Ligar o MT5"), h("button", { onclick: fazer(async () => { await api("/api/mercados", { demo: true, intervalo: "1h" }); abrir(); }) }, "Usar mercado inventado")));
+function tabela(lista) {
+  return h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Estratégia"), h("th", {}, "Estado"), h("th", {}, "Mercado"), h("th", {}, "Melhor par"), h("th", { class: "num" }, "Pontuação"), h("th", { class: "num" }, "Confiança"))),
+    h("tbody", {}, lista.map((c) => h("tr", {}, h("td", {}, ligacao(c)), h("td", {}, etiqueta(c)), h("td", { class: "nowrap" }, c.mercado), h("td", { class: "nowrap" }, c.melhor ? `${c.melhor.simbolo} ${TF[c.melhor.intervalo]}` : "–"), h("td", { class: "num" }, num(c.nota)), h("td", { class: "num" }, c.confianca === null ? "–" : pct(c.confianca, 0).replace("+", ""))))));
+}
+PAG.estrategias = async (main) => {
+  const todas = await api("/api/estrategias"), corpo = h("div", { class: "scroll" });
+  if (!todas.length) return void main.append(h("section", { class: "panel empty" }, h("p", {}, "O cérebro ainda não guardou nenhuma estratégia. Liga o motor, ou monta a primeira tu."), h("a", { class: "btn", href: "#/montar" }, "Montar uma estratégia")));
+  const op = (nome, valores) => h("select", { "aria-label": nome, onchange: () => filtrar() }, h("option", { value: "" }, nome), valores.map(([v, t]) => h("option", { value: v }, t)));
+  const estado = op("Todos os estados", [["validated", "Validada"], ["promising", "Promissora"], ["idea", "Ideia"], ["failed", "Falhou"], ["rejected", "Rejeitada"]]);
+  const mercado = op("Todos os mercados", [...new Set(todas.map((c) => c.mercado))].map((m) => [m, m])), modo = op("Compra e venda", [["long", "Só compra"], ["short", "Só venda"], ["both", "Nos dois sentidos"]]);
+  const filtrar = () => { const l = todas.filter((c) => (!estado.value || c.estado === estado.value) && (!mercado.value || c.mercado === mercado.value) && (!modo.value || c.modo === modo.value)); corpo.replaceChildren(l.length ? tabela(l) : h("p", { class: "dim" }, "Nenhuma com estes filtros.")); };
+  filtrar();
+  main.append(h("section", { class: "panel" }, h("div", { class: "head" }, h("h1", {}, "Estratégias"), h("div", { class: "row" }, estado, mercado, modo)), corpo),
+    h("p", { class: "dim" }, "Validada: passou em tudo, incluindo dados nunca vistos. Promissora: portou-se bem nesses dados, mas a sorte ainda a pode explicar. Ideia: só viu dados de desenvolvimento, o que prova pouco."));
+};
+function calor(v, limite) { // azul: bom, vermelho: mau, cinzento: nada
+  const k = Math.max(-1, Math.min(1, v / limite)), forte = Math.round(Math.abs(k) * 78);
+  return `background:color-mix(in srgb, var(${k >= 0 ? "--cold" : "--hot"}) ${forte}%, var(--mid))`;
+}
+PAG.estrategia = async (main, mercado, id) => {
+  const c = await api(`/api/estrategias/${id}?mercado=${encodeURIComponent(mercado)}`);
+  const mandar = (o, nome, tipo) => h("button", { class: tipo, disabled: V.pedido.active, onclick: fazer(async () => { await api(`/api/estrategias/${id}/${o}`, { mercado }); aFazer.hidden = false; aFazer.firstChild.textContent = nome + "…"; }) }, nome);
+  const aFazer = h("div", { class: "note row", hidden: true }, h("span", {}), h("button", { onclick: () => api("/api/parar", {}) }, "Parar"));
+  const vigia = (d, n, acabou) => { if (V.pedido.active) { aFazer.hidden = false; aFazer.firstChild.textContent = `${ETAPAS[V.agora.etapa] || "A trabalhar"}${V.agora.de ? `: ${f0.format(V.agora.feito)} de ${f0.format(V.agora.de)}` : "…"}`; } if (acabou) abrir(); };
+  V.ouvintes.add(vigia);
+  const m = c.dev, s = c.selado, linha = (n, f) => h("tr", {}, h("td", {}, n), h("td", { class: "num" }, f(m)), s ? h("td", { class: "num" }, f(s)) : null);
+  // curva: desenvolvimento seguido dos dados selados
+  const juntar = (k) => { const d = c.curva[k], e = c.curva_selada?.[k]; return e ? [...d, ...e.map((v) => v * d.at(-1))] : d; };
+  const datas = [...c.curva.dates, ...(c.curva_selada?.dates || [])];
+  const velas = grafVelas(360), qual = h("select", { "aria-label": "Símbolo", onchange: () => { fim = null; ver(); } }, c.simbolos.map((x) => h("option", {}, x))), onde = h("span", { class: "dim" });
+  if (c.melhor && c.simbolos.includes(c.melhor.simbolo)) qual.value = c.melhor.simbolo;
+  let fim = null, g = null;
+  const ver = async () => { g = await api(`/api/estrategias/${id}/grafico?mercado=${encodeURIComponent(mercado)}&simbolo=${encodeURIComponent(qual.value)}${fim ? `&fim=${fim}` : ""}`); fim = g.fim; velas.mostrar(g); onde.textContent = `${g.de.slice(0, 10)} a ${g.ate.slice(0, 10)}`; };
+  const saltar = (d) => () => { const meio = fim - 130, e = g.marcas.map((x) => x[0]); const alvo = d > 0 ? e.find((k) => k > meio + 5) : e.filter((k) => k < meio - 5).at(-1); fim = alvo === undefined ? fim + d * 200 : alvo + 130; ver(); };
+  const partes = [
+    h("section", { class: "panel" }, h("div", { class: "head" }, h("h1", {}, c.nome), etiqueta(c)),
+      h("p", { class: "dim" }, `${c.mercado}${c.mercado.startsWith('demo-') ? ' (preços inventados)' : ''} · ${c.simbolos.join(", ")} · veio de: ${c.origem}` + (c.confianca !== null ? ` · ${pct(c.confianca, 0).replace("+", "")} de confiança depois de descontar a sorte` : "")),
+      h("div", { class: "row", style: "margin-top:14px" }, c.estado === "idea" ? mandar("exame", "Fazer o exame", "main") : null, mandar("otimizar", "Otimizar"), mandar("montar", "Escolher par e timeframe"), mandar("testar", "Confirmar no MT5"),
+        c.ea ? h("a", { class: "btn", href: `/eas/${c.ea}`, download: c.ea }, "Descarregar EA") : null, c.ea ? h("a", { class: "btn", href: `/eas/${c.ea.replace(".mq5", ".set")}`, download: "" }, "Descarregar .set") : null,
+        h("a", { class: "btn", href: `#/montar/${encodeURIComponent(mercado)}/${id}` }, "Alterar")), h("div", { style: "margin-top:12px" }, aFazer)),
+    h("div", { class: "cols" }, h("div", { class: "stack" },
+      h("section", { class: "panel" }, h("h2", {}, "Curva de capital"), linhas([{ nome: "Estratégia", cor: "--s1", y: juntar("strategy") }, { nome: "Comprar e manter", cor: "--s2", y: juntar("market") }], { rotulos: datas, altura: 280, divisao: c.curva_selada ? { i: c.curva.dates.length, nome: "dados nunca vistos" } : null }),
+        c.curva_selada ? null : h("p", { class: "dim", style: "margin-top:8px" }, `Só dados de desenvolvimento. O que veio depois de ${c.selado_desde.slice(0, 10)} está selado até ao exame.`)),
+      h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, "Operações no gráfico"), h("div", { class: "row", style: "align-items:center" }, onde, qual, h("button", { onclick: saltar(-1) }, "Operação anterior"), h("button", { onclick: saltar(1) }, "Operação seguinte"))), velas, h("div", { style: "margin-top:8px" }, chaveVelas()))),
+      h("div", { class: "stack" }, h("section", { class: "panel" }, h("h2", {}, "Regras"), regras(c.regras)),
+        h("section", { class: "panel" }, h("h2", {}, "Resultados"), h("table", {}, h("thead", {}, h("tr", {}, h("th", {}), h("th", { class: "num" }, "Desenvolvimento"), s ? h("th", { class: "num" }, "Nunca vistos") : null)), h("tbody", {},
+          linha("Retorno por ano", (x) => pct(x.cagr)), linha("Pior queda", (x) => pct(x.max_drawdown)), linha("Sharpe", (x) => num(x.sharpe)), linha("Fator de lucro", (x) => num(x.profit_factor)), linha("Operações", (x) => f0.format(x.trades)), linha("Acerto", (x) => pct(x.win_rate, 0).replace("+", "")), linha("Tempo no mercado", (x) => pct(x.exposure, 0).replace("+", ""))))),
+        c.verificacoes.length ? h("section", { class: "panel" }, h("h2", {}, "Verificações"), h("ul", { class: "checks" }, c.verificacoes.map((v) => h("li", {}, icone(v.passou ? "validated" : "failed"), h("div", {}, v.rotulo, h("small", {}, v.detalhe)))))) : null)),
+  ];
+  if (c.matriz) partes.push(blocoMatriz(c.matriz));
+  if (c.otimizacao && !c.otimizacao.nada) partes.push(blocoOtimizacao(c.otimizacao, id));
+  if (c.teste_mt5) partes.push(blocoMt5(c.teste_mt5));
+  partes.push(h("section", { class: "panel" }, h("h2", {}, "Últimas operações"), h("div", { class: "scroll", style: "max-height:420px" }, h("table", {}, h("thead", {}, h("tr", {}, ["Símbolo", "Lado", "Entrada", "Saída"].map((x) => h("th", {}, x)), h("th", { class: "num" }, "Resultado"), h("th", {}, "Fechou por"))),
+    h("tbody", {}, c.operacoes.map((o) => h("tr", { class: "nowrap" }, h("td", {}, o.symbol), h("td", {}, o.side === "long" ? "Compra" : "Venda"), h("td", {}, o.entered.replace("T", " ")), h("td", {}, o.exited ? o.exited.replace("T", " ") : "aberta"), h("td", { class: "num" }, pct(o.pnl, 2)), h("td", {}, { signal: "sinal", stop: "stop", target: "alvo", time: "tempo", open: "ainda aberta", ruin: "ruína" }[o.reason] || o.reason))))))));
+  main.append(...partes); ver().catch((e) => aviso(e.message));
+  return () => V.ouvintes.delete(vigia);
+};
+function blocoMatriz(m) {
+  const cel = Object.fromEntries(m.celulas.map((x) => [x.simbolo + x.intervalo, x])), dica = h("p", { class: "dim" }, m.melhor ? `Recomendado: ${m.melhor.simbolo} em ${TF[m.melhor.intervalo]}. Conta a pontuação da célula e também a das vizinhas, para um acaso isolado não ganhar.` : "Nenhum par e timeframe ficou positivo com operações suficientes.");
+  return h("section", { class: "panel" }, h("h2", {}, "Par e timeframe"), dica, h("div", { class: "scroll", style: "margin-top:10px" }, h("table", { class: "heat" }, h("thead", {}, h("tr", {}, h("th", {}), m.intervalos.map((t) => h("th", { style: "text-align:center" }, TF[t])))),
+    h("tbody", {}, m.simbolos.map((s) => h("tr", {}, h("th", {}, s), m.intervalos.map((t) => { const x = cel[s + t]; return h("td", {}, x ? h("span", { style: calor(x.nota, 1.5), class: m.melhor && m.melhor.simbolo === s && m.melhor.intervalo === t ? "pick" : "", title: `${s} ${TF[t]}: ${x.operacoes} operações, fator ${num(x.fator)}, ${pct(x.retorno)} por ano, queda ${pct(x.queda)}, custo ${num(x.custo_bps)} pb por execução` }, num(x.nota)) : h("span", { class: "dim" }, "–")); })))))),
+    h("p", { class: "dim", style: "margin-top:8px" }, "Pontuação em dados de desenvolvimento, já com os custos de cada par. Passa o rato por uma célula para ver os detalhes."));
+}
+function blocoOtimizacao(o, id) {
+  const [ex, ey] = o.eixos, wf = o.walk_forward, mc = o.monte_carlo, em = Object.fromEntries(o.mapa.map((p) => [p.valores.join("|"), p])), um = !ey;
+  const linhasMapa = um ? [null] : ey.valores, fmt = (v) => String(v).replace(".", ",");
+  const mapa = h("table", { class: "heat" }, h("thead", {}, um ? null : h("tr", {}, h("th", {}, ey.nome), h("th", { colspan: ex.valores.length }, ex.nome)), h("tr", {}, h("th", {}), ex.valores.map((v) => h("th", { style: "text-align:center" }, fmt(v))))),
+    h("tbody", {}, linhasMapa.map((v) => h("tr", {}, h("th", { class: "num" }, um ? "" : fmt(v)), ex.valores.map((u) => { const p = em[um ? String(u) : u + "|" + v]; return h("td", {}, p ? h("span", { style: calor(p.nota, 1.5), class: p.id === o.depois.id ? "pick" : "", title: `Com as vizinhas: ${num(p.robusta)}` }, num(p.nota)) : h("span", { class: "dim" }, "–")); })))));
+  const mudou = o.antes.id !== o.depois.id;
+  return h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, "Otimização"), h("span", { class: "dim" }, `${o.testadas} combinações testadas`)),
+    h("p", {}, mudou ? `Os parâmetros mais estáveis pontuam ${num(o.depois.nota)}, contra ${num(o.antes.nota)} dos originais.` : "Os parâmetros originais já eram os mais estáveis."), h("div", { class: "half", style: "margin-top:14px" },
+      h("div", { class: "stack", style: "gap:8px" }, h("h3", {}, "Mapa de parâmetros (contorno: a escolhida)"), h("div", { class: "scroll" }, mapa)),
+      h("div", { class: "stack", style: "gap:8px" }, h("h3", {}, `Walk-forward: ${wf.positivas} de ${wf.janelas.length} janelas positivas`), linhas([{ nome: "Reotimizada em cada janela", cor: "--s1", y: wf.curva }, { nome: "Parâmetros fixos", cor: "--s2", y: wf.curva_original }], { altura: 190 }),
+        h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Janela"), wf.janelas.map((_, i) => h("th", { class: "num" }, i + 1)))), h("tbody", {}, h("tr", {}, h("td", {}, "Treino"), wf.janelas.map((j) => h("td", { class: "num" }, num(j.treino, f1)))), h("tr", {}, h("td", {}, "Teste"), wf.janelas.map((j) => h("td", { class: "num" }, num(j.teste, f1))))))),
+      mc ? h("div", { class: "stack", style: "gap:8px" }, h("h3", {}, "Monte Carlo: as mesmas operações por outra ordem"), linhas([{ nome: "Percurso mediano", cor: "--s1", y: mc.p50 }], { altura: 190, fundo: { a: mc.p5, b: mc.p95 }, legenda: false }), h("p", { class: "dim" }, "A faixa cobre 90% dos percursos simulados."),
+        factos([["Queda típica", pct(mc.queda_tipica)], ["Queda num caso mau", pct(mc.queda_ma)], ["Hipótese de perder", pct(mc.perder, 0).replace("+", "")]])) : null));
+}
+function blocoMt5(t) {
+  const k = t.comparacao;
+  return h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, "Confirmação no testador do MT5"), h("span", { class: "dim" }, `${t.simbolo} · ${t.de.slice(0, 10)} a ${t.ate.slice(0, 10)}`)),
+    factos([["Entradas iguais", k.parte === null ? "–" : pct(k.parte, 0).replace("+", "")], ["Entradas aqui e no MT5", `${k.nossas} e ${k.mt5}`], ["Fator de lucro aqui", num(t.nosso_fator)], ["Fator de lucro no MT5", num(t.fator)], ["Lucro no MT5", num(t.lucro)], ["Pior queda no MT5", num(t.queda_pct, f1) + "%"]]),
+    t.curva.length > 1 ? h("div", { style: "margin-top:14px" }, linhas([{ nome: "Capital no MT5", cor: "--s1", y: t.curva.map((p) => p[1]) }], { altura: 200, base: t.deposito, fmt: (v) => f0.format(v), rotulos: t.curva.map((p) => dia(p[0])) })) : null);
+}
+const NOMES = { n: "Barras", k: "Desvios ou ATR", fast: "Rápida", slow: "Lenta", signal: "Sinal", level: "Nível", pct: "Percentagem", x: "Vezes a média", days: "Dias", bars: "Barras", body: "Corpo (vezes)", start: "Hora de início", hours: "Horas", day: "Dia (0 é segunda)" };
+let vocab = null;
+PAG.montar = async (main, mercado, id) => {
+  vocab = vocab || await api("/api/vocabulario");
+  const { mercados } = await api("/api/mercados");
+  if (!mercados.length) return void main.append(h("section", { class: "panel" }, semMercado()));
+  const bloco = Object.fromEntries(vocab.blocos.map((b) => [b.chave, b])), meio = (g) => g[Math.floor(g.length / 2)];
+  const novo = (k) => ({ block: k, params: Object.fromEntries(Object.entries(bloco[k].parametros).map(([p, g]) => [p, meio(g)])) });
+  let spec = { mode: "both", entry: [novo("donchian")], exit: [], stop: { kind: "fixed", atr: 2 }, take_atr: null, max_hold: 20, vol_target: null }, pedido = 0;
+  const onde = h("select", {}, mercados.map((m) => h("option", { value: m.nome }, `${m.nome} (${m.simbolos.map((s) => s.nome).join(", ")})`)));
+  onde.addEventListener("change", () => testar()); if (mercado) onde.value = decodeURIComponent(mercado);
+  if (id) spec = (await api(`/api/estrategias/${id}?mercado=${encodeURIComponent(onde.value)}`)).spec;
+  const forma = h("section", { class: "panel" }), resultado = h("div", { class: "stack" }), origem = h("p", { class: "dim" });
+  const escolha = (valores, atual, muda, nome = (v) => String(v).replace(".", ",")) => h("select", { onchange: (e) => { muda(valores[e.target.selectedIndex]); desenhar(); testar(); } }, valores.map((v) => h("option", { selected: v === atual }, nome(v))));
+  const condicoes = (papel, titulo, ajuda, max) => h("div", { style: "margin-top:16px" }, h("h2", {}, titulo), h("p", { class: "dim" }, ajuda), spec[papel].map((c, i) => h("div", { class: "cond" },
+      h("label", {}, "Bloco", escolha(vocab.blocos.filter((b) => papel === "entry" || b.direcional).map((b) => b.chave), c.block, (v) => { spec[papel][i] = novo(v); }, (v) => `${bloco[v].rotulo} (${bloco[v].familia_pt})`)),
+      Object.entries(bloco[c.block].parametros).map(([p, g]) => h("label", {}, NOMES[p] || p, escolha(g.includes(c.params[p]) ? g : [...g, c.params[p]].sort((a, b) => a - b), c.params[p], (v) => { c.params[p] = v; }))),
+      h("button", { class: "text", onclick: () => { spec[papel].splice(i, 1); desenhar(); testar(); } }, "Tirar"))),
+    spec[papel].length < max ? h("button", { style: "margin-top:6px", onclick: () => { const usados = spec[papel].map((c) => c.block); spec[papel].push(novo(vocab.blocos.find((b) => !usados.includes(b.chave) && b.direcional).chave)); desenhar(); testar(); } }, "Juntar condição") : null);
+  const nada = "sem", talvez = (g) => [nada, ...g];
+  const desenhar = () => forma.replaceChildren(h("div", { class: "head" }, h("h1", {}, "Montar estratégia"), h("button", { onclick: fazer(async () => { const r = await api("/api/sugerir", { mercado: onde.value }); spec = r.spec; origem.textContent = `Proposta do cérebro (${r.origem}), com o que já aprendeu em ${onde.value}.`; desenhar(); testar(); }) }, "Pedir uma ideia ao cérebro")), origem,
+    h("div", { class: "row", style: "margin-top:10px" }, h("label", {}, "Testar em", onde), h("label", {}, "Sentido", escolha(vocab.modos, spec.mode, (v) => { spec.mode = v; }, (v) => ({ long: "Só compra", short: "Só venda", both: "Compra e venda" })[v]))),
+    condicoes("entry", "Entra quando", "Todas as condições têm de se cumprir na mesma barra.", vocab.max_entrada), condicoes("exit", "Sai quando", "Basta uma, lida no sentido contrário ao da posição.", vocab.max_saida),
+    h("div", { class: "row", style: "margin-top:18px" },
+      h("label", {}, "Stop", escolha(talvez(vocab.stops), spec.stop?.kind || nada, (v) => { spec.stop = v === nada ? null : { kind: v, atr: spec.stop?.atr || 2 }; }, (v) => ({ sem: "Sem stop", fixed: "Fixo", trail: "Móvel" })[v])),
+      spec.stop ? h("label", {}, "Distância (ATR)", escolha(vocab.stop_atr, spec.stop.atr, (v) => { spec.stop.atr = v; })) : null,
+      h("label", {}, "Alvo (ATR)", escolha(talvez(vocab.alvo_atr), spec.take_atr ?? nada, (v) => { spec.take_atr = v === nada ? null : v; })),
+      h("label", {}, "Barras no máximo", escolha(talvez(vocab.max_barras), spec.max_hold ?? nada, (v) => { spec.max_hold = v === nada ? null : v; })),
+      h("label", {}, "Volatilidade visada", escolha(talvez(vocab.volatilidade), spec.vol_target ?? nada, (v) => { spec.vol_target = v === nada ? null : v; }, (v) => v === nada ? v : pct(v, 0).replace("+", "")))),
+    h("div", { class: "row", style: "margin-top:18px" }, h("button", { class: "main", onclick: fazer(async () => { const c = await api("/api/estrategias", { mercado: onde.value, spec }); location.hash = `#/estrategia/${encodeURIComponent(c.mercado)}/${c.id}`; }) }, "Guardar estratégia")));
+  const testar = async () => {
+    const meu = ++pedido;
+    try {
+      const r = await api("/api/experimentar", { mercado: onde.value, spec }); if (meu !== pedido) return;
+      resultado.replaceChildren(h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, "Backtest"), h("span", { class: "dim" }, "só dados de desenvolvimento")),
+          h("div", { class: "row", style: "align-items:baseline;margin-bottom:12px" }, h("span", { class: "score" }, num(r.nota)), h("span", { class: "dim" }, "de pontuação")),
+          linhas([{ nome: "Estratégia", cor: "--s1", y: r.curva.strategy }, { nome: "Comprar e manter", cor: "--s2", y: r.curva.market }], { rotulos: r.curva.dates, altura: 230 }),
+          h("div", { style: "margin-top:14px" }, factos([["Retorno por ano", pct(r.dev.cagr)], ["Pior queda", pct(r.dev.max_drawdown)], ["Fator de lucro", num(r.dev.profit_factor)], ["Operações", f0.format(r.dev.trades)], ["Acerto", pct(r.dev.win_rate, 0).replace("+", "")]]))),
+        h("section", { class: "panel" }, h("h2", {}, "Em cada par"), h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Par"), h("th", { class: "num" }, "Vantagem"), h("th", { class: "num" }, "Operações"))), h("tbody", {}, r.por_simbolo.map((s) => h("tr", {}, h("td", {}, s.simbolo), h("td", { class: "num" }, num(s.vantagem)), h("td", { class: "num" }, f0.format(s.operacoes))))))),
+        h("section", { class: "panel" }, h("h2", {}, "Em palavras"), regras(r.regras)));
+    } catch (e) { if (meu === pedido) resultado.replaceChildren(h("div", { class: "err" }, /exit condition or a max_hold/.test(e.message) ? "Falta uma saída: junta uma condição de saída ou um máximo de barras." : /directional/.test(e.message) ? "A entrada precisa de pelo menos um bloco que dê direção; volatilidade, volume e horário só filtram." : e.message)); }
+  };
+  desenhar(); testar(); main.append(h("div", { class: "cols", style: "grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))" }, forma, resultado));
+};
+PAG.mercados = async (main) => {
+  const d = await api("/api/mercados");
+  const grupo = h("select", {}, Object.entries(d.grupos).map(([k, g]) => h("option", { value: k }, `${g.nome} (${g.simbolos.join(", ")})`)), h("option", { value: "" }, "outros símbolos")), tf = h("select", {}, d.intervalos.map((t) => h("option", { value: t, selected: t === "1h" }, TF[t])));
+  const outros = h("input", { placeholder: "GER40, NAS100" }), caixa = h("label", { hidden: true }, "Símbolos na corretora", outros); grupo.addEventListener("change", () => { caixa.hidden = grupo.value !== ""; });
+  const vigia = (a, b, acabou) => { if (acabou) abrir(); }; V.ouvintes.add(vigia);
+  main.append(h("section", { class: "panel" }, h("h1", {}, "Mercados"), h("p", { class: "dim", style: "margin:6px 0 14px" }, "Cada mercado é um grupo de pares num timeframe, com os preços e os custos da tua corretora. O motor abre os que lhe faltam; aqui podes pedir um em especial."),
+    h("div", { class: "row" }, h("label", {}, "Grupo", grupo), caixa, h("label", {}, "Timeframe", tf), h("button", { onclick: fazer(async () => { await api("/api/mercados", { intervalo: tf.value, ...(grupo.value ? { grupo: grupo.value } : { simbolos: outros.value.split(/[\s,;]+/).filter(Boolean) }) }); aviso("Pedido feito. Podes acompanhar em Ao vivo.", true); }) }, "Buscar ao MT5"))),
+    ...(d.mercados.length ? d.mercados.map((m) => h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, m.nome + (m.origem === "synthetic" ? " (preços inventados)" : "")), h("div", { class: "row", style: "align-items:center" }, h("span", { class: "dim" }, m.estudo.nota), h("button", { onclick: fazer(async () => { await api("/api/motor", { foco: m.nome }); aviso(`O motor passa a tratar primeiro de ${m.nome}.`, true); }) }, "Estudar primeiro"))),
+      h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Par"), h("th", {}, "Últimas 120 barras"), h("th", { class: "num" }, "Último"), h("th", { class: "num" }, "Barras"), h("th", {}, "Desde"), h("th", {}, "Até"), h("th", { class: "num" }, "Custo por execução"), h("th", { class: "num" }, "Swap compra / venda, por ano"))),
+        h("tbody", {}, m.simbolos.map((s) => h("tr", { class: "nowrap" }, h("td", {}, s.nome), h("td", { style: "width:170px" }, faisca(s.linha)), h("td", { class: "num" }, nf(s.ultimo < 10 ? 5 : 2).format(s.ultimo)), h("td", { class: "num" }, f0.format(s.barras)), h("td", {}, s.de), h("td", {}, s.ate.replace("T", " ")), h("td", { class: "num" }, num(s.custo_bps) + " pb"), h("td", { class: "num" }, s.swap_compra === null ? "–" : `${pct(s.swap_compra).replace("+", "")} / ${pct(s.swap_venda).replace("+", "")}`)))))),
+      h("p", { class: "dim", style: "margin-top:8px" }, `Dados selados desde ${m.selado_desde}. Um ponto base (pb) é 0,01% do valor da posição.`))) : [h("section", { class: "panel" }, semMercado())]));
+  return () => V.ouvintes.delete(vigia);
+};
+function faisca(y) { const a = Math.min(...y), b = Math.max(...y), s = document.createElementNS(SVG, "svg"), p = document.createElementNS(SVG, "polyline"); s.setAttribute("viewBox", "0 0 150 26"); s.setAttribute("width", 150); s.setAttribute("height", 26); s.setAttribute("aria-hidden", "true"); p.setAttribute("points", y.map((v, i) => `${(i / (y.length - 1) * 150).toFixed(1)},${(24 - (v - a) / (b - a || 1) * 22).toFixed(1)}`).join(" ")); p.setAttribute("fill", "none"); p.setAttribute("stroke", "var(--s1)"); p.setAttribute("stroke-width", 1.5); s.append(p); return s; }
+const FICHA = { candidata: "candidata", fragil: "frágil", inconclusiva: "inconclusiva", reprovada: "reprovada", sem_teste: "sem teste", referencia: "referência" };
+PAG.catalogo = async (main) => {
+  const d = await api("/api/catalogo"), corpo = h("div", { class: "stack" }), busca = h("input", { type: "search", placeholder: "Procurar", "aria-label": "Procurar", oninput: () => { n = 40; ver(); } }); let n = 40;
+  const origem = h("select", { "aria-label": "Origem", onchange: () => { n = 40; ver(); } }, h("option", { value: "" }, "Todas as origens"), h("option", { value: "existente" }, "Já eram tuas"), h("option", { value: "pesquisa" }, "Encontradas online"), h("option", { value: "spec" }, "Que o cérebro testa"), h("option", { value: "candidata" }, "Candidatas"));
+  const ver = () => {
+    const q = busca.value.toLowerCase(), l = d.estrategias.filter((e) => (!origem.value || (origem.value === "spec" ? e.spec : origem.value === "candidata" ? e.estado === "candidata" : e.origem === origem.value)) && (!q || [e.nome, e.familia, e.regras, ...(e.mercados || [])].join(" ").toLowerCase().includes(q)));
+    corpo.replaceChildren(h("p", { class: "dim" }, `${l.length} de ${d.estrategias.length}`), ...l.slice(0, n).map((e) => h("details", { class: "panel" }, h("summary", { style: "color:var(--ink)" }, h("b", {}, e.nome), h("span", { class: "dim" }, ` · ${[e.familia, (e.mercados || []).join(", "), (e.timeframes || []).join(", "), FICHA[e.estado] || e.estado].filter(Boolean).join(" · ")}`)),
+      h("div", { class: "stack", style: "margin-top:12px;gap:10px" }, ["regras", "resultados", "notas"].filter((k) => e[k]).map((k) => h("div", {}, h("h3", {}, { regras: "Regras", resultados: "Resultados segundo a fonte", notas: "Notas" }[k]), h("p", { class: "pre" }, e[k]))),
+        e.traducao ? h("div", {}, h("h3", {}, "O que muda na versão do cérebro"), h("p", {}, e.traducao)) : null,
+        e.fonte ? h("div", {}, h("h3", {}, "Fonte"), /^https:\/\//.test(e.fonte) ? h("a", { href: e.fonte, target: "_blank", rel: "noopener noreferrer" }, e.fonte) : e.fonte) : null,
+        e.testes.length ? h("div", {}, h("h3", {}, "Testada pelo cérebro"), e.testes.map((t) => h("div", {}, h("a", { href: `#/estrategia/${encodeURIComponent(t.mercado)}/${e.spec_id}` }, t.mercado), ` · pontuação ${num(t.nota)} · ${t.estado_pt}`))) : h("p", { class: "dim" }, e.spec ? "O cérebro vai testá-la quando estudar um mercado." : "Ainda não está traduzida para os blocos do cérebro, por isso ele não a testa sozinho.")))), l.length > n ? h("button", { onclick: () => { n += 60; ver(); } }, "Mostrar mais") : "");
+  };
+  main.append(h("section", { class: "panel" }, h("div", { class: "head", style: "margin:0" }, h("h1", {}, "Catálogo"), d.estrategias.length ? h("div", { class: "row" }, busca, origem) : null), d.estrategias.length ? null : h("p", { class: "dim pre", style: "margin-top:8px" }, `A base de estratégias ainda não está aqui. Traz o ficheiro com:\ncerebro catalogo estrategias.json\nO cérebro lê-o de ${d.caminho}`)), corpo);
+  if (d.estrategias.length) ver();
+};
+PAG.contas = async (main) => {
+  const l = await api("/api/contas");
+  main.append(h("section", { class: "panel" }, h("h1", {}, "Contas fictícias"), h("p", { class: "dim", style: "margin-top:6px" }, "As estratégias que passam no exame são seguidas com dinheiro a fingir, só em preços que ainda não existiam quando foram inventadas. Nada disto envia ordens.")),
+    ...l.map((p) => h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, h("a", { href: `#/estrategia/${encodeURIComponent(p.universe)}/${p.strategy_id}` }, p.nome)), p.stopped ? h("span", { class: "dim" }, "parada") : h("button", { onclick: fazer(async () => { await api(`/api/contas/${p.id}/parar`, {}); abrir(); }) }, "Deixar de seguir")),
+      factos([["Mercado", p.universe], ["Capital", num(p.equity)], ["Resultado", pct(p.return)], ["Comprar e manter", pct(p.market_return)], ["Barras", f0.format(p.bars)], ["Pior queda", pct(p.max_drawdown)]]), p.curve ? h("div", { style: "margin-top:12px" }, linhas([{ nome: "Estratégia", cor: "--s1", y: p.curve.strategy }, { nome: "Comprar e manter", cor: "--s2", y: p.curve.market }], { rotulos: p.curve.dates, altura: 180 })) : h("p", { class: "dim", style: "margin-top:10px" }, "À espera da primeira barra nova."))));
+  if (!l.length) main.append(h("section", { class: "panel empty" }, "Ainda nenhuma. O motor abre uma quando uma estratégia passa no exame."));
+};
+PAG.definicoes = async (main) => {
+  const [m, r, v] = await Promise.all([api("/api/mt5"), api("/api/resumo"), api("/api/vocabulario")]);
+  const pasta = h("input", { value: m.pasta || "", placeholder: "C:\\Users\\jorge\\MT5-Cerebro", style: "width:min(100%,420px)" }), com = h("input", { type: "number", min: "0", max: "100", step: "0.1", value: String(m.comissao_bps), style: "width:110px" });
+  const vigia = (a, b, acabou) => { if (acabou) abrir(); }; V.ouvintes.add(vigia);
+  const troca = (k, texto) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: r.permitido[k], onchange: (e) => api("/api/motor", { permitido: { [k]: e.target.checked } }).catch((x) => aviso(x.message)) }), texto);
+  const gosto = { favour: [...(r.gosto.favour || [])], avoid: [...(r.gosto.avoid || [])] };
+  const quer = (f) => h("select", { "aria-label": v.familias[f], onchange: (e) => { for (const k of ["favour", "avoid"]) gosto[k] = gosto[k].filter((x) => x !== f); if (e.target.value) gosto[e.target.value].push(f); api("/api/motor", { gosto }).catch((x) => aviso(x.message)); } }, [["", "normal"], ["favour", "mais"], ["avoid", "nunca"]].map(([k, t]) => h("option", { value: k, selected: k ? gosto[k].includes(f) : !gosto.favour.includes(f) && !gosto.avoid.includes(f) }, t)));
+  main.append(h("section", { class: "panel stack" }, h("h1", {}, "MetaTrader 5"), h("p", { class: "dim" }, "O cérebro usa uma instalação do MT5 só dele, numa conta demo, para ler preços e correr o testador. Recusa qualquer outra pasta, para nunca mexer nos terminais onde tens robôs."),
+      h("div", { class: "row" }, h("label", {}, "Pasta do MT5 do cérebro", pasta), h("label", {}, "Comissão (pontos base por execução)", com), h("button", { class: "main", onclick: fazer(async () => { await api("/api/mt5", { ...(pasta.value ? { pasta: pasta.value } : {}), comissao_bps: Number(com.value) }); aviso("A verificar a ligação ao MT5…", true); }) }, "Guardar e verificar")),
+      m.estado ? h("div", { class: "tag" }, icone(m.estado.ligado ? "validated" : "failed"), h("span", { style: "white-space:normal" }, m.estado.texto)) : h("p", { class: "dim" }, "Ainda não foi verificado.")),
+    h("section", { class: "panel stack", style: "gap:10px" }, h("h2", {}, "O que o motor pode fazer sozinho"), troca("atualizar", "Buscar barras novas"), troca("novos_mercados", "Abrir mercados novos quando acaba de estudar os que tem"), troca("seguir", "Seguir com dinheiro fictício as estratégias que passam no exame")),
+    h("section", { class: "panel" }, h("h2", {}, "Que tipo de ideias prefere"), h("div", { class: "row" }, Object.entries(v.familias).map(([f, n]) => h("label", {}, n, quer(f))))));
+  return () => V.ouvintes.delete(vigia);
+};
+
+// ------------------------------------------------------------ navegação
+const MENU = [["", "Ao vivo"], ["estrategias", "Estratégias"], ["montar", "Montar"], ["mercados", "Mercados"], ["catalogo", "Catálogo"], ["contas", "Contas fictícias"], ["definicoes", "Definições"]];
+let largar = null, vez = 0;
+async function abrir() {
+  const minha = ++vez, [p = "", ...resto] = location.hash.replace(/^#\/?/, "").split("/"), pagina = PAG[p] ? p : "", main = $("main");
+  if (largar) { largar(); largar = null; }
+  $("nav").replaceChildren(...MENU.map(([k, t]) => h("a", { href: `#/${k}`, "aria-current": k === pagina || (k === "estrategias" && pagina === "estrategia") ? "page" : null }, t)));
+  const novo = h("main", { id: "main" }); main.replaceWith(novo);
+  try { const f = await PAG[pagina](novo, ...resto.map(decodeURIComponent)); if (minha === vez) largar = f || null; else if (f) f(); } catch (e) { if (minha === vez) erroEm(novo)(e); }
+}
+addEventListener("hashchange", () => { scrollTo(0, 0); abrir(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", abrir);
+abrir().then(ouvir);
+</script>
+</body>
+</html>

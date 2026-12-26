@@ -27,7 +27,7 @@ MODES = ("long", "short", "both")
 STOP_KINDS = ("fixed", "trail")
 STOP_ATR = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
 TAKE_ATR = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
-MAX_HOLD = [2, 3, 5, 10, 20, 40, 80, 120]
+MAX_HOLD = [1, 2, 3, 5, 10, 20, 40, 80, 120]
 VOL_TARGET = [0.05, 0.10, 0.15, 0.20, 0.30]
 MAX_ENTRY, MAX_EXIT = 3, 2
 ATR_N = 14
@@ -66,6 +66,18 @@ def _streak(bars: Bars, side: int, n: int) -> np.ndarray:
     return out
 
 
+def _engulf(bars: Bars, side: int, body: float) -> np.ndarray:
+    move = side * (bars.close - bars.open)
+    out = np.zeros(len(bars), dtype=bool)
+    out[1:] = (move[1:] > 0) & (move[:-1] < 0) & (move[1:] >= body * -move[:-1]) & (
+        side * bars.close[1:] >= side * bars.open[:-1])
+    return out
+
+
+def _session(bars: Bars, side: int, start: int, hours: int) -> np.ndarray:
+    return (bars.ts // 3600 % 24 - start) % 24 < hours
+
+
 BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("sma_side", "trend", "Price vs moving average", {"n": [10, 20, 50, 100, 150, 200]},
           lambda b, s, n: _above(b.close, ind(b, "sma", n), s),
@@ -91,9 +103,9 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("rsi", "reversion", "RSI extreme", {"n": [2, 3, 5, 14], "level": [5, 10, 20, 30, 40, 50]},
           lambda b, s, n, level: (ind(b, "rsi", n) < level) if s > 0 else (ind(b, "rsi", n) > 100 - level),
           lambda s, n, level: f"RSI({n}) is {_word(s, f'under {level:g}', f'over {100 - level:g}')}"),
-    Block("stretch", "reversion", "Stretched from average", {"n": [10, 20, 50], "k": [0.5, 1.0, 1.5, 2.0, 2.5]},
+    Block("stretch", "reversion", "Stretched from average", {"n": [5, 10, 20, 50], "k": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]},
           lambda b, s, n, k: s * ind(b, "zscore", n) < -k,
-          lambda s, n, k: f"close is {k:g} std devs {_word(s, 'below', 'above')} its {n}-bar average"),
+          lambda s, n, k: f"close is {f'{k:g} std devs ' if k else ''}{_word(s, 'below', 'above')} its {n}-bar average"),
     Block("close_location", "reversion", "Close at bar's edge", {"level": [0.1, 0.2, 0.3, 0.4]},
           lambda b, s, level: (ind(b, "close_location") < level) if s > 0 else (ind(b, "close_location") > 1 - level),
           lambda s, level: f"close is in the {_word(s, 'bottom', 'top')} {level:.0%} of the bar's range"),
@@ -108,7 +120,35 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("volume_surge", "volume", "Volume surge", {"n": [10, 20, 50], "x": [1.0, 1.25, 1.5, 2.0, 3.0]},
           lambda b, s, n, x: ind(b, "volume_ratio", n) > x,
           lambda s, n, x: f"volume is over {x:g}x its {n}-bar average", directional=False),
+    Block("supertrend", "trend", "Supertrend", {"n": [7, 10, 14, 21], "k": [1.5, 2.0, 3.0, 4.0]},
+          lambda b, s, n, k: ind(b, "supertrend", n, k) == s,
+          lambda s, n, k: f"Supertrend({n}, {k:g}) points {_word(s, 'up', 'down')}"),
+    Block("day_break", "breakout", "Break of past days' range", {"days": [1, 2, 3, 5, 10]},
+          lambda b, s, days: _above(b.close, ind(b, "day_extreme", days, s), s),
+          lambda s, days: f"close breaks the {_word(s, 'high', 'low')} of the last {days} finished day(s)"),
+    Block("open_range", "breakout", "Opening range breakout", {"bars": [1, 2, 4, 8, 12]},
+          lambda b, s, bars: _above(b.close, ind(b, "open_range", bars, s), s),
+          lambda s, bars: f"close breaks the {_word(s, 'high', 'low')} of the day's first {bars} bar(s)"),
+    Block("stoch", "reversion", "Stochastic extreme", {"n": [5, 8, 14, 21], "level": [10, 20, 30]},
+          lambda b, s, n, level: (ind(b, "stoch", n) < level) if s > 0 else (ind(b, "stoch", n) > 100 - level),
+          lambda s, n, level: f"Stochastic({n}) is {_word(s, f'under {level:g}', f'over {100 - level:g}')}"),
+    Block("engulf", "pattern", "Engulfing bar", {"body": [1.0, 1.25, 1.5, 2.0]}, _engulf,
+          lambda s, body: f"a {_word(s, 'rising', 'falling')} bar engulfs the previous one (body at least {body:g}x)"),
+    Block("squeeze", "volatility", "Bands squeezed", {"n": [20, 50], "pct": [10, 20, 35, 50]},
+          lambda b, s, n, pct: ind(b, "width_rank", n, 100) <= pct / 100,
+          lambda s, n, pct: f"the {n}-bar bands are among the narrowest {pct}% of the past 100 bars", directional=False),
+    Block("session", "session", "Time of day", {"start": list(range(24)), "hours": [1, 2, 3, 4, 6, 8, 10, 12]}, _session,
+          lambda s, start, hours: f"the bar opened between {start:02d}:00 and {(start + hours) % 24:02d}:00, broker time",
+          directional=False),
+    Block("weekday", "session", "Day of the week", {"day": [0, 1, 2, 3, 4]},
+          lambda b, s, day: (b.ts // 86400 + 3) % 7 == day,
+          lambda s, day: f"it is {('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday')[day]}", directional=False),
+    Block("vwap", "trend", "Price vs the day's VWAP", {"k": [0.0, 0.5, 1.0, 2.0]},
+          lambda b, s, k: s * (b.close - ind(b, "vwap")) > k * ind(b, "atr", ATR_N),
+          lambda s, k: f"close is {f'over {k:g} ATR ' if k else ''}{_word(s, 'above', 'below')} the day's volume-weighted average"),
 ]}
+
+INTRADAY = ("session", "open_range", "vwap")  # blocks that mean nothing on daily bars
 
 EXIT_BLOCKS = [k for k, b in BLOCKS.items() if b.directional]
 

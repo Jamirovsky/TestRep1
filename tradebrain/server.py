@@ -35,6 +35,8 @@ class Worker:
     The autopilot steps aside as soon as you ask for something; its results so far are kept.
     """
 
+    workspace = Workspace
+
     def __init__(self, home):
         self.home, self.wake = home, threading.Condition()
         self.job: tuple | None = None  # what you asked for: (function, universe, focus)
@@ -77,7 +79,7 @@ class Worker:
                 job, self.job, self.interrupt = self.job, None, False
             if self.closing:
                 return
-            workspace = Workspace(self.home)
+            workspace = self.workspace(self.home)
             try:
                 pause = self._ask_for(workspace, *job) if job else self._autopilot(workspace)
             finally:
@@ -264,6 +266,7 @@ ROUTES = [(method, re.compile(pattern), fn) for method, pattern, fn in [
 
 class Handler(BaseHTTPRequestHandler):
     server: "App"
+    routes, package, workspace = ROUTES, "tradebrain", Workspace
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
@@ -293,16 +296,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self._trusted(method):
             return self._reply(403, {"error": "request refused"})
         if method == "GET" and url.path == "/":
-            page = files("tradebrain").joinpath("web/index.html").read_bytes()
+            page = files(self.package).joinpath("web/index.html").read_bytes()
             return self._reply(200, page, "text/html; charset=utf-8")
-        for verb, pattern, fn in ROUTES:
+        for verb, pattern, fn in self.routes:
             match = pattern.fullmatch(url.path)
             if verb == method and match:
                 return self._call(fn, match.groups(), {k: v[0] for k, v in parse_qs(url.query).items()}, raw)
         self._reply(404, {"error": "not found"})
 
     def _call(self, fn, groups, query, raw) -> None:
-        workspace = Workspace(self.server.home)
+        workspace = self.workspace(self.server.home)
         try:
             body = json.loads(raw) if raw else {}
             if not isinstance(body, dict):
@@ -339,9 +342,9 @@ class Handler(BaseHTTPRequestHandler):
 class App(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, home, port: int):
-        super().__init__(("127.0.0.1", port), Handler)
-        self.home, self.job = home, Worker(home)
+    def __init__(self, home, port: int, handler=Handler, worker=Worker):
+        super().__init__(("127.0.0.1", port), handler)
+        self.home, self.job = home, worker(home)
 
     def server_close(self) -> None:
         super().server_close()

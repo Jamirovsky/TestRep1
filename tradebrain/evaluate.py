@@ -129,13 +129,16 @@ def max_drawdown(r: np.ndarray) -> float:
 class Lab:
     """Runs strategies over one universe, keeping development and holdout apart."""
 
-    def __init__(self, bars: list[Bars], holdout_start: int, cost_bps: float, borrow_annual: float):
+    def __init__(self, bars: list[Bars], holdout_start: int, cost_bps: float, borrow_annual: float,
+                 costs: dict[str, dict] | None = None):
         self.full = bars
         self.holdout_start = holdout_start
         self.cost = cost_bps / 1e4
         self.borrow_annual = borrow_annual
+        self.costs = costs or {}  # symbol -> what this broker charges for it, where that is known
         self.per_year = float(np.median([bars_per_year(b.ts) for b in bars]))
         self._measured: dict[str, tuple[float, np.ndarray]] = {}
+        self.latest: tuple[str, Track] | None = None  # the last strategy measured, for whoever is watching
         self.dev = []
         for b in bars:
             cut = int(np.searchsorted(b.ts, holdout_start))
@@ -147,6 +150,14 @@ class Lab:
 
     # -- running
 
+    def run(self, spec: dict, b: Bars, start: int = 1, cost_multiple: float = 1.0) -> backtest.Result:
+        """One symbol, at that symbol's own costs."""
+        own = self.costs.get(b.symbol, {})
+        cost = own["fill_bps"] / 1e4 if "fill_bps" in own else self.cost
+        return backtest.run(b, signals(spec, b, self.per_year), spec, cost * cost_multiple,
+                            own.get("short_annual", self.borrow_annual) / self.per_year, start,
+                            own.get("long_annual", 0.0) / self.per_year)
+
     def track(self, spec: dict, bars: list[Bars], starts: list[int], cost_multiple: float = 1.0) -> Track:
         results, series = {}, {}
         used = [(b, s) for b, s in zip(bars, starts) if s < len(b)]
@@ -157,8 +168,7 @@ class Lab:
         market = ours.copy()
         held = []
         for row, (b, s) in enumerate(used):
-            sig = signals(spec, b, self.per_year)
-            res = backtest.run(b, sig, spec, self.cost * cost_multiple, self.borrow_annual / self.per_year, s)
+            res = self.run(spec, b, s, cost_multiple)
             hold = b.close / np.concatenate([[b.open[0]], b.close[:-1]]) - 1
             hold[s] = b.close[s] / b.open[s] - 1
             at = np.searchsorted(timeline, b.ts[s:])
@@ -202,6 +212,7 @@ class Lab:
         found = self._measured.get(sid)
         if found is None:
             track = self.develop(spec)
+            self.latest = sid, track
             shape = track.returns - track.returns.mean()
             size = float(np.linalg.norm(shape))
             found = self.score(spec, track), (shape / size if size > 1e-12 else shape * 0).astype(np.float32)

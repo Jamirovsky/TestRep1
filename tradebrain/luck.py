@@ -64,7 +64,8 @@ def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int
         bars = [data.read_csv(root / "data" / name / f"{s}.csv", s) for s in universe["symbols"]]
         bars = [b.head(int(np.searchsorted(b.ts, universe["holdout_start"]))) for b in bars]
         flipped = coin_flip([b for b in bars if len(b) > 1], zlib.crc32(f"{name}/{world}".encode()))
-        _open_labs[key] = Lab(flipped, universe["holdout_start"], universe["cost_bps"], universe["borrow_annual"])
+        _open_labs[key] = Lab(flipped, universe["holdout_start"], universe["cost_bps"], universe["borrow_annual"],
+                              data.read_costs(root / "data" / name))
     memory = Memory(root / "luck" / f"{name}-{world}.db")
     try:
         if memory.universe(name) is None:

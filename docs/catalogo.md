@@ -1,0 +1,60 @@
+# Formato do catálogo de estratégias que o cérebro lê
+
+Um ficheiro JSON: uma lista de objetos (ou um objeto com a chave `estrategias`). Campos:
+
+| Campo | Obrigatório | O que é |
+|---|---|---|
+| `id` | sim | identificador único e estável |
+| `nome` | sim | nome da estratégia |
+| `origem` | sim | `existente` (já criada pelo Jorge) ou `pesquisa` (encontrada online) |
+| `fonte` | não | URL, ou repositório/pasta e ficheiro |
+| `familia` | não | tendência, rutura, reversão, momento, ... |
+| `mercados` | não | lista, por exemplo `["XAUUSD", "US30"]` |
+| `timeframes` | não | lista: M15, H1, H4, D1 |
+| `regras` | não | entrada, saída, stop e alvo em texto |
+| `resultados` | não | o que a fonte afirma, em texto |
+| `estado` | não | validada, falhou, por testar, ... |
+| `notas` | não | texto livre |
+| `spec` | não | a estratégia nos blocos do cérebro (abaixo). Com `spec`, o cérebro testa-a sozinho |
+
+Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem fielmente as regras.
+
+## `spec`
+
+```json
+{"mode": "both",
+ "entry": [{"block": "donchian", "params": {"n": 20}}],
+ "exit": [{"block": "donchian", "params": {"n": 10}}],
+ "stop": {"kind": "fixed", "atr": 2.0},
+ "take_atr": null, "max_hold": null, "vol_target": null}
+```
+
+- `mode`: long, short ou both. `entry`: 1 a 3 blocos, todos têm de concordar, e pelo menos um direcional.
+- `exit`: 0 a 2 blocos direcionais, lidos no sentido contrário; basta um. Sem blocos de saída, `max_hold` é obrigatório.
+- `stop`: null, `fixed` ou `trail`, de 1.0 a 5.0 ATR. `take_atr`: 1.0 a 8.0. `max_hold`: 1 a 120 barras.
+
+| Bloco | Família | Parâmetros (entre o mínimo e o máximo) | Leitura na compra | Direcional |
+|---|---|---|---|---|
+| `sma_side` | tendência | n: [10, 20, 50, 100, 150, 200] | o fecho está acima da média de 100 barras | sim |
+| `ema_cross` | tendência | fast: [5, 10, 20, 30, 50], slow: [60, 80, 100, 150, 200] | a EMA 20 está acima da EMA 100 | sim |
+| `adx` | tendência | n: [7, 14, 21], level: [15, 20, 25, 30] | o ADX(14) passa de 25 e aponta para cima | sim |
+| `roc` | momento | n: [10, 20, 60, 120, 250], pct: [0, 2, 5, 10] | o preço subiu mais de 5% em 60 barras | sim |
+| `macd` | momento | fast: [8, 12, 16], slow: [21, 26, 35], signal: [5, 9, 13] | o histograma do MACD(12,26,9) é positivo | sim |
+| `donchian` | rutura | n: [5, 10, 20, 40, 55, 100, 200] | o fecho rompe o máximo das 40 barras anteriores | sim |
+| `band_break` | rutura | n: [10, 20, 50], k: [1.0, 1.5, 2.0, 2.5] | o fecho está 2 desvios acima da média de 20 | sim |
+| `rsi` | reversão | n: [2, 3, 5, 14], level: [5, 10, 20, 30, 40, 50] | o RSI(5) está abaixo de 30 | sim |
+| `stretch` | reversão | n: [5, 10, 20, 50], k: [0.0, 0.5, 1.0, 1.5, 2.0, 2.5] | o fecho está 1,5 desvios abaixo da média de 20 | sim |
+| `close_location` | reversão | level: [0.1, 0.2, 0.3, 0.4] | o fecho fica nos 30% inferiores da barra | sim |
+| `streak` | reversão | n: [2, 3, 4, 5] | 4 fechos seguidos a descer | sim |
+| `calm` | volatilidade | pct: [20, 35, 50, 65, 80] | a volatilidade está nos 50% mais calmos das últimas 252 barras | não |
+| `wild` | volatilidade | pct: [20, 35, 50, 65, 80] | a volatilidade está nos 50% mais agitados das últimas 252 barras | não |
+| `volume_surge` | volume | n: [10, 20, 50], x: [1.0, 1.25, 1.5, 2.0, 3.0] | o volume passa de 1,5 vezes a média de 20 barras | não |
+| `supertrend` | tendência | n: [7, 10, 14, 21], k: [1.5, 2.0, 3.0, 4.0] | o Supertrend(14; 3) aponta para cima | sim |
+| `day_break` | rutura | days: [1, 2, 3, 5, 10] | o fecho rompe o máximo dos 3 dias anteriores | sim |
+| `open_range` | rutura | bars: [1, 2, 4, 8, 12] | o fecho rompe o máximo das primeiras 4 barras do dia | sim |
+| `stoch` | reversão | n: [5, 8, 14, 21], level: [10, 20, 30] | o Estocástico(14) está abaixo de 20 | sim |
+| `engulf` | padrão | body: [1.0, 1.25, 1.5, 2.0] | uma barra de subida envolve a anterior (corpo 1,5 vezes maior) | sim |
+| `squeeze` | volatilidade | n: [20, 50], pct: [10, 20, 35, 50] | as bandas de 50 barras estão entre as 35% mais estreitas das últimas 100 | não |
+| `session` | horário | start: 0 a 23, hours: [1, 2, 3, 4, 6, 8, 10, 12] | a barra abriu entre as 12h e as 18h (hora da corretora) | não |
+| `weekday` | horário | day: [0, 1, 2, 3, 4] | é quarta-feira | não |
+| `vwap` | tendência | k: [0.0, 0.5, 1.0, 2.0] | o fecho está mais de 1 ATR acima do VWAP do dia | sim |

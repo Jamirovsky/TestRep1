@@ -134,6 +134,12 @@ def write_csv(bars: Bars, path: Path) -> None:
     scratch.replace(path)
 
 
+def read_costs(folder: Path) -> dict[str, dict]:
+    """What the broker charges per symbol (fill_bps, long_annual, short_annual), if the folder says."""
+    path = folder / "costs.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 # ---------------------------------------------------------------- downloads
 
 
