@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 
-from . import data
+from . import claude, data
 from .assistant import respond
 from .autopilot import ALLOWED, Autopilot, briefing, study
 from .memory import now
@@ -205,7 +205,7 @@ def home(ws, job, query, body):
     return {"on": memory.setting("autopilot", False), "now": job.autopilot, "asked": job.status,
             "allowed": {**ALLOWED, **(memory.setting("allowed") or {})}, "taste": memory.setting("taste") or {}, "focus": memory.setting("focus"),
             "studies": [asdict(study(ws, u)) for u in memory.universes()], "activity": memory.activity(25), "messages": memory.messages(30),
-            "reality": memory.reality()}
+            "reality": memory.reality(), "claude": memory.setting("claude", False)}
 
 
 def set_autopilot(ws, job, query, body):
@@ -219,7 +219,14 @@ def set_autopilot(ws, job, query, body):
 
 
 def say(ws, job, query, body):
-    return respond(ws, text(body, "text", 1000), job.nudge)
+    return respond(ws, text(body, "text", 4000), job.nudge)
+
+
+def set_claude(ws, job, query, body):
+    if not isinstance(body.get("on"), bool):
+        raise ValueError("on must be true or false")
+    claude.switch(ws, body["on"])
+    return {"ok": True}
 
 
 def hello(ws, job, query, body):
@@ -264,6 +271,7 @@ ROUTES = [(method, re.compile(pattern), fn) for method, pattern, fn in [
     ("GET", r"/api/home", home),
     ("POST", r"/api/autopilot", set_autopilot),
     ("POST", r"/api/say", say),
+    ("POST", r"/api/claude", set_claude),
     ("POST", r"/api/hello", hello),
     ("GET", r"/api/brain", brain_state),
     ("POST", r"/api/journal", add_note),

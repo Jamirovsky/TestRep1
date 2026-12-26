@@ -25,8 +25,8 @@ You can talk to it, by typing or with the Speak button:
 > what have you learned · paper accounts · focus on crypto · favour momentum · avoid shorts ·
 > add NVDA, AMD, MSFT · paper trade 7f48 · remember that … · pause
 
-It understands these requests in many wordings and forgives typos, but it is not a chatbot: it
-matches what you say against a fixed list of things it can do.
+It understands these requests in many wordings and forgives typos, but only these: it matches what
+you say against a fixed list, all on your own computer. To talk to it freely, connect it to Claude.
 
 Everything also works from the command line:
 
@@ -44,6 +44,38 @@ tradebrain paper start <id> -u us-etfs                               # follow it
 
 You can also use your own CSV files (`tradebrain data import NAME A.csv B.csv`, with columns
 date, open, high, low, close, volume).
+
+## Talk freely, through Claude
+
+Claude, Anthropic's AI model, can do the talking. Then you can say anything, in any language: "how
+did last night go, and should I believe it?", "stop wasting time on currencies", or "buy when it
+closes above its 50-day average and sell after two weeks: does that work on US stocks?" It looks
+the answer up in the brain's memory, and does what you ask with the same controls you have.
+
+It uses your own account on the [Claude Console](https://platform.claude.com), with its own billing,
+separate from a claude.ai subscription.
+
+```bash
+pip install -e ".[claude]"
+ant auth login            # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+tradebrain claude on      # or tick "Talk freely, through Claude" on the Home page
+```
+
+To use an [API key](https://platform.claude.com/keys/api-keys) on Windows, run
+`setx ANTHROPIC_API_KEY your-key`, open a new terminal, and start TradeBrain from there.
+
+- **What is sent.** When you say something: your message, up to 40 recent ones, your notes, and
+  whatever Claude looks up to answer. Nothing is sent while you are silent, and the research itself never
+  uses Claude. The model needs an account with Anthropic's standard 30-day data retention.
+- **What it costs.** Roughly 2 to 10 US cents an answer at December 2026 prices. That is calculated,
+  not measured; the Console shows what you really spend.
+- **What it can do.** Start, pause and steer the autopilot, load markets, open and close paper
+  accounts, keep notes, and test strategies you describe. "Done" lines under an answer come from the
+  program, not from Claude, so you can see what really changed.
+- **What it cannot do.** Open sealed data, trade real money, or read the news.
+
+If Claude cannot be reached, it says why and does nothing. `tradebrain claude off` brings the built-in
+commands back.
 
 ## How it works
 
@@ -141,7 +173,12 @@ tool that said otherwise would be the one to worry about.
   before trusting it. Nothing here is financial advice.
 - The luck test measures the search, not the future. A strategy can beat luck and still stop working.
 - Your browser turns speech into text for the Speak button. Some browsers, such as Chrome, send the
-  recording to their own online service to do it. Typed text stays on your computer.
+  recording to their own online service to do it. Typed text stays on your computer, unless you talk
+  through Claude.
+- Claude has read about how past markets behaved, sealed period included. A strategy you ask it to think
+  up may pass the exam for that reason alone, so trust only its paper account. The autopilot's search
+  never sees that period.
+- Claude can misread you or a result. The pages of the app show the numbers themselves.
 - Yahoo and Binance's public data feeds are free and unofficial, and may change or block access.
 
 ## Code
@@ -154,7 +191,8 @@ tool that said otherwise would be the one to worry about.
 | `tradebrain/brain.py` | Inventing, learning, and the research loop |
 | `tradebrain/luck.py` | The coin-flip markets that show what luck can do |
 | `tradebrain/autopilot.py` | Deciding what to do next, doing it, and the briefing |
-| `tradebrain/assistant.py` | Understanding what you say |
+| `tradebrain/assistant.py` | Understanding what you say, without Claude |
+| `tradebrain/claude.py` | Talking through Claude: what it is told, and the tools it may use |
 | `tradebrain/memory.py` | The SQLite memory |
 | `tradebrain/workspace.py` | Markets, strategy reports, paper accounts |
 | `tradebrain/data.py`, `indicators.py` | Prices and indicators |

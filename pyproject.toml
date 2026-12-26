@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tradebrain"
-version = "0.2.0"
+version = "0.3.0"
 description = "A trading research brain: invents strategies, tests them honestly, and remembers what it learned."
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+claude = ["anthropic>=2.25"]  # to talk to it through Claude
+dev = ["pytest", "anthropic>=2.25"]
 
 [project.scripts]
 tradebrain = "tradebrain.cli:main"

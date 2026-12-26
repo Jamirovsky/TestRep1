@@ -1,7 +1,7 @@
 """Conversation: turns what the owner types or says into an answer or an action.
 
 It understands a fixed set of requests, forgives typos, and runs entirely on this computer.
-Nothing said here is sent anywhere.
+Nothing said here is sent anywhere, unless the owner has chosen to talk through Claude (claude.py).
 """
 
 from __future__ import annotations
@@ -103,6 +103,9 @@ def understand(ws: Workspace, said: str) -> tuple[str, dict]:
 
 def respond(ws: Workspace, said: str, wake: Callable[[], None] = lambda: None) -> dict:
     """Answer, and act on it. Returns {"text", "links"}. Both sides of the talk are remembered."""
+    if ws.memory.setting("claude", False):
+        from .claude import converse  # needs this module, and an optional package
+        return converse(ws, said, wake)
     ws.memory.say("you", said)
     intent, about = understand(ws, said)
     try:
@@ -290,9 +293,13 @@ class Replies:
         skip = {"and", "please", "the", "market", "markets", "data", "for", "to", "symbols", "symbol", "me", "also", "some", "a", "too", "now"}
         words = [w.lower() for w in about["words"]]
         start = next((i + 1 for i, w in enumerate(words) if w in ("add", "load", "watch", "download")), 0)
-        symbols = list(dict.fromkeys(w.upper().strip(".") for w in words[start:] if w not in skip))
+        symbols = [w.strip(".") for w in words[start:] if w not in skip]
         if not symbols:
             return "Tell me which symbols, for example “add NVDA, AMD, MSFT”.", []
+        return self.load(symbols)
+
+    def load(self, symbols: list[str]):
+        symbols = list(dict.fromkeys(s.upper() for s in symbols))
         crypto = all(s.endswith("USDT") for s in symbols)
         name = "-".join(s.lower().replace("usdt", "") for s in symbols[:3]) + (f"-{len(symbols) - 3}more" if len(symbols) > 3 else "")
         name = re.sub(r"[^a-z0-9-]", "", name)[:40].strip("-")
