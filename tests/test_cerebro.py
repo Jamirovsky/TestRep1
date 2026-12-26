@@ -8,6 +8,7 @@ from cerebro.motor import Motor, estudo
 from cerebro.oficina import Oficina, mercado_inventado
 from cerebro.otimizar import otimizar
 from cerebro.palco import Palco
+from cerebro.traducoes import TRADUCOES
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError
 from tradebrain.evaluate import neighbours
@@ -26,8 +27,8 @@ def of(tmp_path, monkeypatch):
 
 def test_uma_vida_inteira(of):
     """Inventa, mede a sorte, otimiza, examina, escolhe par e timeframe, escreve o EA e descansa."""
-    mercado_inventado(of)
-    mercado_inventado(of, "demo-H4", "4h", 12)
+    mercado_inventado(of, barras=8000, vantagem=0.9)
+    mercado_inventado(of, "demo-H4", "4h", 12, barras=8000, vantagem=0.9)
     palco = Palco()
     m, tipos = Motor(of, palco), []
     for _ in range(80):
@@ -49,7 +50,7 @@ def test_uma_vida_inteira(of):
 
 
 def test_a_ideia_por_examinar_nao_mostra_dados_selados(of):
-    mercado_inventado(of)
+    mercado_inventado(of, barras=6000)
     sid = of.add_strategy("demo-H1", CLASSICS[2])["id"]
     lab, g = of.lab("demo-H1"), of.grafico(spec_id(CLASSICS[2]), "demo-H1", "DEMO2", None)
     assert g["simbolo"] == "DEMO2" and g["t"][-1] < lab.holdout_start
@@ -57,7 +58,7 @@ def test_a_ideia_por_examinar_nao_mostra_dados_selados(of):
 
 
 def test_a_otimizacao_so_ve_desenvolvimento_e_conta_as_tentativas(of):
-    mercado_inventado(of)
+    mercado_inventado(of, barras=6000)
     lab = of.lab("demo-H1")
     r = otimizar(lab, CLASSICS[2])
     assert r["testadas"] == len(r["tentadas"]) > 10 and len(r["walk_forward"]["janelas"]) == 5
@@ -82,7 +83,7 @@ def test_o_mercado_paga_o_que_a_corretora_cobra(of):
     c = mt5.custos(Info, r, 0.5)
     assert c["fill_bps"] == pytest.approx(20 * 0.01 * 0.6 / 2000 * 1e4 + 0.5)
     assert c["long_annual"] == pytest.approx(0.4 / 2000 * 365, abs=1e-5) and c["short_annual"] == 0  # swap a favor não conta
-    mercado_inventado(of)
+    mercado_inventado(of, barras=6000)
     lab = of.lab("demo-H1")
     caro = type(lab)(lab.full, lab.holdout_start, 5, 0.0, {"DEMO1": {"fill_bps": 50.0, "long_annual": 0.2, "short_annual": 0.2}})
     barato, dele = lab.develop(CLASSICS[2]), caro.develop(CLASSICS[2])
@@ -119,12 +120,20 @@ def test_nomes_da_corretora_e_resultado_do_testador(tmp_path):
     assert r["curva"] == [[9000, 1006.0]] and mt5.comparar(r, [1000, 5000], 3600) == {"nossas": 2, "mt5": 1, "iguais": 1, "parte": 0.5}
 
 
+def test_as_traducoes_da_base_comum_sao_estrategias_validas(tmp_path):
+    ficheiro = tmp_path / "c.json"
+    ficheiro.write_text(json.dumps([{"id": k, "nome": k} for k in TRADUCOES] + [{"id": "X", "nome": "sem tradução"}]))
+    lidas = catalogo.ler(ficheiro)
+    assert all(e["spec"] and e["traducao"] and not e["erro"] for e in lidas[:-1]) and lidas[-1]["spec"] is None
+    assert len(catalogo.sementes(lidas)) == len(TRADUCOES)
+
+
 def test_catalogo_aguenta_entradas_estragadas(of):
     boa = {"id": "A", "nome": "Canal", "origem": "pesquisa", "spec": CLASSICS[2], "mercados": "XAUUSD", "extra": 1}
     of.caminho_catalogo().write_text(json.dumps({"estrategias": [boa, boa, {"nome": "sem id"}, 7, {"id": "B", "nome": "Má", "spec": {"mode": "x"}}]}))
     entradas = of.catalogo()
     assert [e["id"] for e in entradas] == ["A", "B"] and entradas[0]["mercados"] == ["XAUUSD"] and entradas[1]["erro"]
-    mercado_inventado(of)
+    mercado_inventado(of, barras=6000)
     assert spec_id(CLASSICS[2]) in {spec_id(s) for s in of.brain("demo-H1").seeds}
 
 

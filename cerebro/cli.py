@@ -1,0 +1,103 @@
+"""Linha de comandos: cerebro <comando>."""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+from tradebrain.data import DataError
+
+from . import mt5
+from .motor import Motor
+from .oficina import Oficina, mercado_inventado
+from .palco import Palco
+
+
+def cmd_abrir(a):
+    from .servidor import servir
+    servir(Path(a.pasta).resolve(), a.porta, not a.sem_navegador)
+
+
+def cmd_demo(a):
+    of = Oficina(a.pasta)
+    if not of.memory.universes():
+        mercado_inventado(of, "demo-H1", "1h")
+        mercado_inventado(of, "demo-H4", "4h", 12, barras=8000)
+    of.memory.set("autopilot", True)
+    of.memory.close()
+    print("Mercados inventados, só para veres a plataforma a trabalhar.")
+    cmd_abrir(a)
+
+
+def cmd_correr(a):
+    of, passos = Oficina(a.pasta), 0
+    motor = Motor(of, Palco())
+    while a.passos is None or passos < a.passos:
+        acao = motor.passo()
+        passos += 1
+        feito = of.memory.activity(1)
+        print(f"[{acao.tipo}{' ' + acao.mercado if acao.mercado else ''}] {acao.porque}\n    {feito[0]['outcome'] if feito and acao.tipo != 'descansar' else ''}", flush=True)
+        if acao.tipo == "descansar":
+            break
+
+
+def cmd_mt5_preparar(a):
+    destino = mt5.preparar(a.origem, a.destino)
+    of = Oficina(a.pasta)
+    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(destino)})
+    print(f"Criei {destino}, só para o cérebro. As contas e senhas não foram copiadas.\n"
+          f"Abre-o uma vez com:  \"{destino / 'terminal64.exe'}\" /portable\ne entra na tua conta DEMO da Capital Point, com a opção de guardar a senha.")
+
+
+def cmd_mt5_usar(a):
+    destino = mt5.verificar(a.destino)
+    of = Oficina(a.pasta)
+    of.memory.set("mt5", {**(of.memory.setting("mt5") or {}), "pasta": str(destino)})
+    print(f"O cérebro passa a usar {destino}.")
+
+
+def cmd_mt5_estado(a):
+    Oficina(a.pasta)
+    print(mt5.estado()["texto"])
+
+
+def cmd_catalogo(a):
+    of = Oficina(a.pasta)
+    shutil.copyfile(a.ficheiro, of.caminho_catalogo())
+    entradas = of.catalogo()
+    print(f"{len(entradas)} estratégias no catálogo; {sum(e['spec'] is not None for e in entradas)} o cérebro consegue testar.")
+
+
+def main(argv=None) -> int:
+    topo = argparse.ArgumentParser(prog="cerebro", description="Cérebro de trading: propõe, monta, testa e otimiza estratégias. Não envia ordens.")
+    topo.add_argument("--pasta", default="cerebro-dados", help="onde guarda a memória e os preços (por omissão ./cerebro-dados)")
+    sub = topo.add_subparsers(dest="comando", required=True, metavar="comando")
+
+    def junta(a_que, nome, fn, ajuda):
+        p = a_que.add_parser(nome, help=ajuda, description=ajuda)
+        p.set_defaults(fn=fn)
+        return p
+
+    for nome, fn, ajuda in (("abrir", cmd_abrir, "abre a plataforma no navegador"), ("demo", cmd_demo, "abre a plataforma com mercados inventados")):
+        p = junta(sub, nome, fn, ajuda)
+        p.add_argument("--porta", type=int, default=8770)
+        p.add_argument("--sem-navegador", action="store_true")
+    junta(sub, "correr", cmd_correr, "corre o motor sem interface").add_argument("--passos", type=int)
+    junta(sub, "catalogo", cmd_catalogo, "traz a base de estratégias (JSON)").add_argument("ficheiro", type=Path)
+    m = sub.add_parser("mt5", help="o MT5 do cérebro").add_subparsers(dest="mt5", required=True, metavar="ação")
+    p = junta(m, "preparar", cmd_mt5_preparar, "cria uma cópia do MT5 só para o cérebro")
+    p.add_argument("origem", type=Path, help="uma instalação do MT5 da corretora; só é lida")
+    p.add_argument("destino", type=Path)
+    junta(m, "usar", cmd_mt5_usar, "usa um MT5 já preparado").add_argument("destino", type=Path)
+    junta(m, "estado", cmd_mt5_estado, "verifica a ligação")
+    a = topo.parse_args(argv)
+    try:
+        a.fn(a)
+    except (DataError, KeyError, OSError) as erro:
+        print(f"Não deu: {erro.args[0] if erro.args else erro}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nParado. Tudo está guardado.")
+    return 0

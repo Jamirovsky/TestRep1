@@ -150,7 +150,7 @@ class Oficina(Workspace):
                "otimizada": self.memory.setting(f"otimizacao:{u}:{sid}") is not None, "familias": families(c["spec"])}
         if not resumo:
             out |= {"spec": c["spec"], "regras": pt.descrever(c["spec"]), "verificacoes": [pt.verificacao(g) for g in c["gates"]], "pais": c["parents"],
-                    "matriz": dossie.get("matriz"), "teste_mt5": self.memory.setting(f"teste_mt5:{u}:{sid}"),
+                    "matriz": dossie.get("matriz"), "ea": dossie.get("ea"), "teste_mt5": self.memory.setting(f"teste_mt5:{u}:{sid}"),
                     "otimizacao": self.memory.setting(f"otimizacao:{u}:{sid}"), "selado": c["holdout"]}
         return out
 
@@ -197,14 +197,21 @@ def _so_intradiaria(spec: dict) -> bool:
     return any(c["block"] in INTRADAY for c in spec["entry"] + spec["exit"])
 
 
-def mercado_inventado(oficina: Oficina, nome: str = "demo-H1", intervalo: str = "1h", semente: int = 11, com_vantagem: bool = True) -> dict:
-    """Um mercado de barras curtas inventado, para experimentar a plataforma sem MT5."""
+def mercado_inventado(oficina: Oficina, nome: str = "demo-H1", intervalo: str = "1h", semente: int = 11, vantagem: float = 0.5,
+                      barras: int = 24_000) -> dict:
+    """Um mercado de barras curtas inventado, para experimentar a plataforma sem MT5.
+
+    Junta uma tendência escondida e ruído. A `vantagem` normal é a que uma boa procura encontra, mas à justa; com 0 não há nada.
+    """
     from tradebrain.data import synthetic
-    passo, barras = {"15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}[intervalo], []
-    por_dia, n = 86400 // passo, 6000
-    k = np.arange(n * 2 + 20 * por_dia)
-    k = k[(k // por_dia + 3) % 7 < 5][:n]
+    passo = {"15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}[intervalo]
+    por_dia, tamanho = 86400 // passo, 0.2 * (passo / 3600) ** 0.5
+    k = np.arange(20_454 * por_dia)  # barras desde 1970 até ao fim de 2025
+    k = k[(k // por_dia + 3) % 7 < 5][-barras:]
+    feitas = []
     for i in range(4):
-        b = synthetic(f"DEMO{i + 1}", semente * 100 + i, n=n, trending=com_vantagem)
-        barras.append(Bars(b.symbol, 1_640_995_200 + k * passo, b.open, b.high, b.low, b.close, np.round(b.volume)))
-    return oficina.create(nome, barras, "synthetic", intervalo)
+        a, b = (synthetic(f"DEMO{i + 1}", semente * 100 + i + 50 * j, n=barras, trending=j == 0) for j in range(2))
+        junta = lambda campo: 100 * np.exp(tamanho * (vantagem * np.log(getattr(a, campo) / a.open[0])
+                                                      + (1 - vantagem**2) ** 0.5 * np.log(getattr(b, campo) / b.open[0])))
+        feitas.append(Bars(a.symbol, k * passo, *(junta(c) for c in ("open", "high", "low", "close")), np.round(a.volume)))
+    return oficina.create(nome, feitas, "synthetic", intervalo)

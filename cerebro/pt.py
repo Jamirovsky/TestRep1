@@ -15,7 +15,7 @@ ESTADOS = {"validated": "Validada", "promising": "Promissora", "idea": "Ideia", 
 MODOS = {"long": "Compra", "short": "Venda", "both": "Compra e venda"}
 ORIGENS = {"classic": "clássico dos manuais", "transfer": "trazida de outro mercado", "tune": "afinação", "swap": "troca de bloco",
            "add": "bloco acrescentado", "drop": "simplificação", "reshape": "mudança de gestão", "cross": "cruzamento",
-           "fresh": "ideia nova", "user": "montada por ti", "optimize": "otimização", "catalogue": "do catálogo"}
+           "fresh": "ideia nova", "user": "montada por ti", "optimize": "otimização", "catalogue": "catálogo"}
 
 
 def _l(s, cima, baixo):
@@ -24,6 +24,10 @@ def _l(s, cima, baixo):
 
 def _n(x):
     return f"{x:g}".replace(".", ",")
+
+
+def num(x: float, casas: int = 2) -> str:
+    return f"{x:.{casas}f}".replace(".", ",")
 
 
 BLOCOS = {
@@ -35,7 +39,8 @@ BLOCOS = {
     "donchian": ("Rutura de canal", lambda s, n: f"o fecho rompe o {_l(s, 'máximo', 'mínimo')} das {n} barras anteriores"),
     "band_break": ("Rutura de Bollinger", lambda s, n, k: f"o fecho está {_n(k)} desvios {_l(s, 'acima', 'abaixo')} da média de {n}"),
     "rsi": ("RSI extremo", lambda s, n, level: f"o RSI({n}) está {_l(s, f'abaixo de {_n(level)}', f'acima de {_n(100 - level)}')}"),
-    "stretch": ("Esticado face à média", lambda s, n, k: f"o fecho está {_n(k)} desvios {_l(s, 'abaixo', 'acima')} da média de {n}"),
+    "stretch": ("Esticado face à média",
+                lambda s, n, k: f"o fecho está {f'{_n(k)} desvios ' if k else ''}{_l(s, 'abaixo', 'acima')} da média de {n}"),
     "close_location": ("Fecho na ponta da barra", lambda s, level: f"o fecho fica nos {level * 100:.0f}% {_l(s, 'inferiores', 'superiores')} da barra"),
     "streak": ("Série de fechos", lambda s, n: f"{n} fechos seguidos a {_l(s, 'descer', 'subir')}"),
     "calm": ("Mercado calmo", lambda s, pct: f"a volatilidade está nos {pct}% mais calmos das últimas 252 barras"),
@@ -96,7 +101,7 @@ _DETALHES = [(re.compile(a), b) for a, b in [
     (r"^moves (\S+) like (.+), which has already seen the sealed data$", r"move-se \1 como outra que já viu os dados selados (\2)"),
     (r"^score (\S+); the same search on (\d+) coin-flip markets reached (\S+)$", r"pontuação \1; a mesma procura em \2 mercados de cara ou coroa chegou a \3"),
     (r"^(\S+) confidence, needs (\S+)$", r"\1 de confiança, precisa de \2"),
-    (r"^(\S+) confidence after (\d+) looks? at sealed data( across all markets)?, needs (\S+)$", r"\1 de confiança depois de \2 consulta(s) aos dados selados, precisa de \4"),
+    (r"^(\S+) confidence after (\d+) looks? at sealed data( across all markets)?, needs (\S+)$", r"\1 de confiança depois de \2 consultas aos dados selados, precisa de \4"),
 ]]
 
 
@@ -104,7 +109,7 @@ def verificacao(g: dict) -> dict:
     detalhe = g["detail"]
     for padrao, texto in _DETALHES:
         if padrao.match(detalhe):
-            detalhe = padrao.sub(texto, detalhe)
+            detalhe = re.sub(r"(\d)\.(\d)", r"\1,\2", padrao.sub(texto, detalhe)).replace("depois de 1 consultas", "depois de 1 consulta")
             break
     return {"rotulo": VERIFICACOES.get(g["label"], g["label"]), "passou": g["passed"], "detalhe": detalhe}
 

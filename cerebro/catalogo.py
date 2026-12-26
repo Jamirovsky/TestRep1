@@ -10,6 +10,8 @@ from pathlib import Path
 
 from tradebrain.strategy import SpecError, normalize, spec_id
 
+from .traducoes import TRADUCOES
+
 CAMPOS = ("id", "nome", "origem", "fonte", "familia", "mercados", "timeframes", "regras", "resultados", "estado", "notas")
 ORIGENS = {"existente": "Já era tua", "pesquisa": "Encontrada online"}
 
@@ -26,10 +28,13 @@ def ler(caminho: Path) -> list[dict]:
             continue
         vistos.add(str(e["id"]))
         limpa = {k: _texto(e.get(k)) if k not in ("mercados", "timeframes") else _lista(e.get(k)) for k in CAMPOS}
-        limpa["spec"], limpa["spec_id"], limpa["erro"] = None, None, None
-        if e.get("spec"):
+        limpa["spec"], limpa["spec_id"], limpa["erro"], limpa["traducao"] = None, None, None, None
+        spec = e.get("spec")
+        if not spec and limpa["id"] in TRADUCOES:
+            spec, limpa["traducao"] = TRADUCOES[limpa["id"]]
+        if spec:
             try:
-                limpa["spec"] = normalize(e["spec"])
+                limpa["spec"] = normalize(spec)
                 limpa["spec_id"] = spec_id(limpa["spec"])
             except SpecError as erro:
                 limpa["erro"] = str(erro)

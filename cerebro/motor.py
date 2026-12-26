@@ -152,12 +152,12 @@ class Motor:
             if c is None:
                 return Acao("arrumar", f"Nenhuma ideia em {e.mercado} ganhou o direito de ver os dados selados.", e.mercado)
             if e.ideias_sorte < e.ideias:
-                return Acao("sorte", f"A melhor ideia em {e.mercado} pontua {c['score']:.2f}. Antes de acreditar, quero ver o que a mesma procura encontra "
+                return Acao("sorte", f"A melhor ideia em {e.mercado} pontua {pt.num(c['score'])}. Antes de acreditar, quero ver o que a mesma procura encontra "
                                      "onde não há nada para encontrar.", e.mercado)
             if self.m.setting(f"otimizacao:{e.mercado}:{c['id']}") is None:
-                return Acao("otimizar", f"{pt.nome(c['spec'])} pontua {c['score']:.2f} e a sorte só {e.sorte:.2f}. Vou procurar os parâmetros mais estáveis, não os que brilham mais.",
+                return Acao("otimizar", f"{pt.nome(c['spec'])} pontua {pt.num(c['score'])} e a sorte só {pt.num(e.sorte)}. Vou procurar os parâmetros mais estáveis, não os que brilham mais.",
                             e.mercado, {"id": c["id"]})
-            return Acao("exame", f"Pontua {c['score']:.2f}, a sorte só chegou a {e.sorte:.2f}, e já foi otimizada. Ganhou um olhar aos dados selados.", e.mercado, {"id": c["id"]})
+            return Acao("exame", f"Pontua {pt.num(c['score'])}, a sorte só chegou a {pt.num(e.sorte)}, e já foi otimizada. Ganhou um olhar aos dados selados.", e.mercado, {"id": c["id"]})
         return None
 
     def _montar(self, us) -> Acao | None:
@@ -221,7 +221,7 @@ class Motor:
         texto = f"{pt.nome(spec)} vai em {p['return']:+.1%} ao fim de {p['bars']} barras"
         if p["bars"] >= 20 and p["max_drawdown"] < 1.5 * pior:
             self.of.stop_paper(p["id"])
-            return f"{texto}. Caiu {-p['max_drawdown']:.1%}, muito além dos {-pior:.1%} do histórico, por isso deixei de a seguir."
+            return f"{texto}. Caiu {pt.num(-100 * p['max_drawdown'], 1)}%, muito além dos {pt.num(-100 * pior, 1)}% do histórico, por isso deixei de a seguir."
         if (p["confidence"] or 0) >= PROVADA:
             return f"{texto}. São {p['confidence']:.0%} de confiança em preços que não existiam quando foi inventada."
         return texto + "."
@@ -238,7 +238,7 @@ class Motor:
         s = self.of.brain(a.mercado).research(generations=quero // lote, batch=lote, exams=0, journal=False, should_stop=self.parar, on_progress=feito)
         if s["state"] == "finished" and s["trials"] <= WORN_OUT * quero:
             self.m.set(f"exhausted:{a.mercado}", antes + s["trials"])
-        melhor = "ainda nada que valha a pena guardar" if s["best_after"] is None else f"a melhor pontua {s['best_after']:.2f}"
+        melhor = "ainda nada que valha a pena guardar" if s["best_after"] is None else f"a melhor pontua {pt.num(s['best_after'])}"
         return f"{antes + s['trials']} ideias testadas ao todo; {melhor}."
 
     def _faz_sorte(self, a) -> str | None:
@@ -247,7 +247,7 @@ class Motor:
         if linha is None:
             return None
         self.palco.emitir("sorte", mercado=a.mercado, linha=linha.best)
-        return f"Com {linha.ideas} ideias em cada um de {linha.worlds} mercados de cara ou coroa, a sorte pura chegou a {linha.best:.2f}."
+        return f"Com {linha.ideas} ideias em cada um de {linha.worlds} mercados de cara ou coroa, a sorte pura chegou a {pt.num(linha.best)}."
 
     def _faz_otimizar(self, a) -> str | None:
         r = self.otimizar(a.mercado, a.detalhe["id"])
@@ -255,7 +255,7 @@ class Motor:
             return None
         wf = r["walk_forward"]
         texto = f"Testei {r['testadas']} combinações. " + ("Os parâmetros originais já eram os mais estáveis" if r["antes"]["id"] == r["depois"]["id"] else
-                f"Fiquei com {pt.nome(self.m.spec(r['depois']['id']))}, no meio de uma zona estável ({r['antes']['nota']:.2f} para {r['depois']['nota']:.2f})")
+                f"Fiquei com {pt.nome(self.m.spec(r['depois']['id']))}, no meio de uma zona estável ({pt.num(r['antes']['nota'])} para {pt.num(r['depois']['nota'])})")
         return texto + f". No walk-forward, {wf['positivas']} de {len(wf['janelas'])} janelas deram positivo."
 
     def otimizar(self, mercado: str, sid: str) -> dict | None:
@@ -294,7 +294,7 @@ class Motor:
         self.m.set(f"settled:{a.mercado}", [e.exames, e.direito])
         linha = self.of.luck(a.mercado).line()
         texto = f"Terminei {a.mercado} com {e.ideias} ideias e {e.exames} {'exame' if e.exames == 1 else 'exames'}."
-        return texto + (f" A melhor que sobra pontua {e.melhor:.2f}; a sorte chegou a {linha.best:.2f}." if linha and e.melhor is not None else "")
+        return texto + (f" A melhor que sobra pontua {pt.num(e.melhor)}; a sorte chegou a {pt.num(linha.best)}." if linha and e.melhor is not None else "")
 
     def _faz_montar(self, a) -> str | None:
         r = self.montar(a.mercado, a.detalhe["id"])

@@ -27,7 +27,7 @@ from tradebrain.data import Bars, DataError
 from .mql5 import PERIODOS, ficheiro, gerar
 
 MARCA = "cerebro.txt"
-BARRAS = {"15m": 40_000, "30m": 40_000, "1h": 40_000, "4h": 20_000, "1d": 6_000}
+BARRAS = {"15m": 80_000, "30m": 60_000, "1h": 40_000, "4h": 20_000, "1d": 6_000}
 EXECUTAVEIS = ("terminal64.exe", "metatester64.exe", "MetaEditor64.exe")
 DERRAPAGEM = 0.1  # parte do spread somada a cada execução
 SWAP_DESCONHECIDO = 0.03
