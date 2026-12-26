@@ -11,15 +11,18 @@ dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+mt5 = ["MetaTrader5>=5.0.45; platform_system == 'Windows'"]
 
 [project.scripts]
 tradebrain = "tradebrain.cli:main"
+cerebro = "cerebro.cli:main"
 
 [tool.setuptools]
-packages = ["tradebrain"]
+packages = ["tradebrain", "cerebro"]
 
 [tool.setuptools.package-data]
 tradebrain = ["web/*"]
+cerebro = ["web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

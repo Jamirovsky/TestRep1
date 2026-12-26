@@ -138,6 +138,7 @@ class Lab:
         self.costs = costs or {}  # symbol -> what this broker charges for it, where that is known
         self.per_year = float(np.median([bars_per_year(b.ts) for b in bars]))
         self._measured: dict[str, tuple[float, np.ndarray]] = {}
+        self.latest: tuple[str, Track] | None = None  # the last strategy measured, for whoever is watching
         self.dev = []
         for b in bars:
             cut = int(np.searchsorted(b.ts, holdout_start))
@@ -211,6 +212,7 @@ class Lab:
         found = self._measured.get(sid)
         if found is None:
             track = self.develop(spec)
+            self.latest = sid, track
             shape = track.returns - track.returns.mean()
             size = float(np.linalg.norm(shape))
             found = self.score(spec, track), (shape / size if size > 1e-12 else shape * 0).astype(np.float32)
