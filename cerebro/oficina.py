@@ -14,7 +14,10 @@ from tradebrain.strategy import INTRADAY, families, spec_id
 from tradebrain.workspace import Workspace, curve, trade_list
 
 from . import catalogo, mt5, pt
+from .avisos import avisos
 from .palco import Palco
+
+PASSOU = ("validated", "promising")  # estados de quem fez o exame e não chumbou; só estas têm EA
 
 TIMEFRAMES = ["15m", "30m", "1h", "4h", "1d"]
 MIN_OPERACOES_CELULA = 20
@@ -151,7 +154,7 @@ class Oficina(Workspace):
                "otimizada": self.memory.setting(f"otimizacao:{u}:{sid}") is not None, "familias": families(c["spec"])}
         if not resumo:
             out |= {"spec": c["spec"], "regras": pt.descrever(c["spec"]), "verificacoes": [pt.verificacao(g) for g in c["gates"]], "pais": c["parents"],
-                    "matriz": dossie.get("matriz"), "ea": dossie.get("ea"), "teste_mt5": self.memory.setting(f"teste_mt5:{u}:{sid}"),
+                    "matriz": dossie.get("matriz"), "ea": dossie.get("ea") if c["status"] in PASSOU else None, "teste_mt5": self.memory.setting(f"teste_mt5:{u}:{sid}"),
                     "otimizacao": self.memory.setting(f"otimizacao:{u}:{sid}"), "selado": c["holdout"]}
         return out
 
@@ -164,10 +167,12 @@ class Oficina(Workspace):
         dev = lab.develop(c["spec"])
         out = self.cartao(c) | {"dev": dev.metrics(), "curva": curve(dev), "operacoes": trade_list(dev), "selado_desde": iso(lab.holdout_start),
                                 "curva_selada": None, "simbolos": list(dev.by_symbol)}
+        visto = dev
         if c["holdout"]:
             visto = lab.holdout(c["spec"])
             out |= {"curva_selada": curve(visto), "operacoes": out["operacoes"] + trade_list(visto)}
         out["operacoes"] = out["operacoes"][-150:][::-1]
+        out["avisos"] = avisos(c["spec"], visto, lab.costs, float(np.median(np.diff(lab.full[0].ts))))
         return out
 
     def grafico(self, sid: str, universo: str, simbolo: str | None, fim: int | None, quantas: int = 260) -> dict:

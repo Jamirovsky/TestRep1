@@ -429,6 +429,7 @@ PAG.estrategia = async (main, mercado, id) => {
       h("div", { class: "stack" }, h("section", { class: "panel" }, h("h2", {}, "Regras"), regras(c.regras)),
         h("section", { class: "panel" }, h("h2", {}, "Resultados"), h("table", {}, h("thead", {}, h("tr", {}, h("th", {}), h("th", { class: "num" }, "Desenvolvimento"), s ? h("th", { class: "num" }, "Nunca vistos") : null)), h("tbody", {},
           linha("Retorno por ano", (x) => pct(x.cagr)), linha("Pior queda", (x) => pct(x.max_drawdown)), linha("Sharpe", (x) => num(x.sharpe)), linha("Fator de lucro", (x) => num(x.profit_factor)), linha("Operações", (x) => f0.format(x.trades)), linha("Acerto", (x) => pct(x.win_rate, 0).replace("+", "")), linha("Tempo no mercado", (x) => pct(x.exposure, 0).replace("+", ""))))),
+        c.avisos.length ? h("section", { class: "panel" }, h("h2", {}, "Razões para desconfiar"), h("ul", { class: "checks" }, c.avisos.map((v) => h("li", {}, icone("promising"), h("div", {}, v.rotulo, h("small", {}, v.detalhe)))))) : null,
         c.verificacoes.length ? h("section", { class: "panel" }, h("h2", {}, "Verificações"), h("ul", { class: "checks" }, c.verificacoes.map((v) => h("li", {}, icone(v.passou ? "validated" : "failed"), h("div", {}, v.rotulo, h("small", {}, v.detalhe)))))) : null)),
   ];
   if (c.matriz) partes.push(blocoMatriz(c.matriz));

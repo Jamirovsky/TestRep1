@@ -22,7 +22,7 @@ from tradebrain.luck import WORN_OUT
 from tradebrain.strategy import spec_id
 
 from . import mql5, mt5, pt
-from .oficina import Oficina
+from .oficina import PASSOU, Oficina
 from .otimizar import otimizar
 from .palco import Palco
 
@@ -161,10 +161,9 @@ class Motor:
         return None
 
     def _montar(self, us) -> Acao | None:
-        """Par, timeframe e EA para as que passaram no exame ou, à falta delas, para a melhor ideia de cada mercado."""
+        """Par, timeframe e EA, só para as que passaram no exame."""
         for u in us:
-            cartoes = self.m.strategies(u["name"])
-            boas = [c for c in cartoes if c["status"] in ("validated", "promising")] or [c for c in cartoes if c["status"] == "idea" and c["score"] > 0][:1]
+            boas = [c for c in self.m.strategies(u["name"]) if c["status"] in PASSOU]
             for c in boas[:3]:
                 feito = self.m.setting(f"dossie:{u['name']}:{c['id']}")
                 if feito is None or feito["mercados"] < len(us):
@@ -303,7 +302,8 @@ class Motor:
         m = r["matriz"]["melhor"]
         if m is None:
             return "Em nenhum par e timeframe ficou positiva com operações suficientes. Não escrevi EA."
-        return f"Porta-se melhor em {m['simbolo']} {mql5.PERIODOS[m['intervalo']]} ({m['operacoes']} operações). O EA está pronto: {r['ea']}."
+        fim = f"O EA está pronto: {r['ea']}." if r["ea"] else "Não escrevi EA, porque ainda não passou no exame."
+        return f"Porta-se melhor em {m['simbolo']} {mql5.PERIODOS[m['intervalo']]} ({m['operacoes']} operações). {fim}"
 
     def montar(self, mercado: str, sid: str) -> dict | None:
         spec = self.m.spec(sid)
@@ -312,7 +312,8 @@ class Motor:
             return None
         ea, m = None, matriz["melhor"]
         if m:
-            ea = self.escrever_ea(sid, mercado, m["simbolo"], m["intervalo"], m["mercado"])
+            if self.m.strategy(sid, mercado)["status"] in PASSOU:
+                ea = self.escrever_ea(sid, mercado, m["simbolo"], m["intervalo"], m["mercado"])
             if m["mercado"] != mercado and self.m.strategy(sid, m["mercado"]) is None:  # foi dar-se melhor noutra casa: estuda-se lá também
                 self.m.record(spec, m["mercado"], self.of.lab(m["mercado"]).dev_score(spec), "transfer", False, [])
         dossie = {"matriz": matriz, "ea": ea, "mercados": len(self.m.universes())}

@@ -5,11 +5,13 @@ import numpy as np
 import pytest
 
 from cerebro import catalogo, motor as motor_modulo, mt5, pt
+from cerebro.avisos import avisos
 from cerebro.motor import Motor, estudo
 from cerebro.oficina import Oficina, mercado_inventado
 from cerebro.otimizar import otimizar
 from cerebro.palco import Palco
 from cerebro.traducoes import TRADUCOES
+from tradebrain.backtest import Trade
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError
 from tradebrain.evaluate import neighbours
@@ -145,6 +147,27 @@ def test_o_mercado_paga_o_que_a_corretora_cobra(of):
     barato, dele = lab.develop(CLASSICS[2]), caro.develop(CLASSICS[2])
     assert dele.results["DEMO1"].equity[-1] < barato.results["DEMO1"].equity[-1]
     assert dele.results["DEMO2"].equity[-1] == barato.results["DEMO2"].equity[-1]
+
+
+def test_so_ha_ea_de_quem_passou_no_exame(of):
+    mercado_inventado(of, barras=6000, vantagem=0.9)
+    sid, motor = of.add_strategy("demo-H1", CLASSICS[2])["id"], Motor(of, Palco())
+    assert motor.montar("demo-H1", sid)["matriz"]["melhor"] and not (of.home / "eas").exists()
+    assert of.ficha(sid, "demo-H1")["ea"] is None and motor._montar(of.memory.universes()) is None
+
+
+def test_avisos_dizem_porque_desconfiar():
+    def pista(ganhos, hora, retornos):
+        ops = [Trade(1, i, i + 1, 1.0, 1.0, 1.0, g, "time") for i, g in enumerate(ganhos)]
+        ts = 86400 * np.arange(len(ganhos) + 1) + hora * 3600
+        return SimpleNamespace(results={"A": SimpleNamespace(trades=ops)}, stamps={"A": ts}, by_symbol={k: (r, r) for k, r in retornos.items()})
+    ruido = np.random.default_rng(1).normal(size=(2, 500))
+    mau = pista([0.1] * 5 + [-0.01] * 30, 1, {"A": ruido[0], "B": ruido[0] + 0.1 * ruido[1]})
+    dia = [1.0] * 4 + [50.0] * 4 + [1.0] * 88
+    rotulos = {a["rotulo"] for a in avisos({"stop": None}, mau, {"A": {"spread_day": dia}}, 3600)}
+    assert rotulos == {"Não tem stop", "Lucro concentrado", "Presa a umas horas", "Entra com o spread aberto", "Pares quase iguais"}
+    bom = pista([0.02, -0.01] * 20, 12, {"A": ruido[0], "B": ruido[1]})
+    assert avisos({"stop": {"kind": "fixed", "atr": 2}}, bom, {}, 14400) == []
 
 
 def test_so_abre_o_mt5_do_cerebro(tmp_path):

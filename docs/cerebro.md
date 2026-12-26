@@ -51,7 +51,7 @@ O formato está em [catalogo.md](catalogo.md). As fichas com `spec` são testada
 4. **Otimizar.** Só as que passam essa linha. Escolhe o centro de uma zona estável, e não o pico, e mostra o walk-forward e o Monte Carlo. Cada combinação conta como mais uma tentativa.
 5. **Exame.** Uma única vez nos dados selados, com desconto por cada estratégia que já lá olhou.
 6. **Par e timeframe.** Testa a estratégia em todos os pares e timeframes que já tem, e recomenda um que também esteja bem acompanhado pelos vizinhos.
-7. **EA.** Escreve o `.mq5` e o `.set`. Quando pedes, compila-o e corre-o no testador do MT5 do cérebro, e compara as entradas com as do backtest.
+7. **EA.** Para as que passaram no exame, escreve o `.mq5` e o `.set`. Quando pedes, compila-o e corre-o no testador do MT5 do cérebro, e compara as entradas com as do backtest.
 8. **Contas fictícias.** Segue as que passaram com dinheiro a fingir, só em preços novos.
 
 O EA recusa contas reais enquanto não mudares `PermitirContaReal`.
