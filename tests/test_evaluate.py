@@ -5,6 +5,7 @@ from tradebrain.brain import CLASSICS
 from tradebrain.data import Bars, synthetic
 from tradebrain.evaluate import Lab, confidence, edge, luck_adjusted, verdict
 from tradebrain.strategy import normalize
+from tradebrain.words import sure
 
 TREND = CLASSICS[2]
 
@@ -73,3 +74,7 @@ def test_buy_and_hold_benchmark_is_the_price_change():
     bars = synthetic("S", 3, n=900)
     track = lab_of([bars]).holdout(normalize(TREND))
     assert np.prod(1 + track.market) == pytest.approx(bars.close[-1] / bars.open[650])
+
+
+def test_confidence_is_never_called_certain():
+    assert [sure(x) for x in (0.9993, 0.99, 0.9496, 0.57, 0.0)] == ["mais de 99%", "99%", "94%", "57%", "0%"]

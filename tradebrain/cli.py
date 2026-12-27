@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__, data
 from .strategy import families
-from .words import FAMILIES, MODES, STATUS, change, count, num, signed, whole
+from .words import FAMILIES, MODES, STATUS, change, count, num, signed, sure, whole
 from .workspace import Workspace
 
 
@@ -115,7 +115,7 @@ def cmd_research(ws, a):
 
 def cmd_list(ws, a):
     ws.universe(a.universe)
-    rows = [[c["id"][:6], STATUS[c["status"]], num(c["score"]), "-" if c["confidence"] is None else f"{c['confidence']:.0%}",
+    rows = [[c["id"][:6], STATUS[c["status"]], num(c["score"]), "-" if c["confidence"] is None else sure(c["confidence"]),
              num(c["holdout"]["sharpe"]) if c["holdout"] else "-", f"{MODES[c['spec']['mode']]}: {' + '.join(FAMILIES[f] for f in families(c['spec']))}",
              ORIGINS[c["origin"]]]
             for c in ws.memory.strategies(a.universe, a.status)]

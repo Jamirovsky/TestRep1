@@ -158,7 +158,7 @@ def test_it_speaks_up_when_something_matters(market, small, monkeypatch):
     row, holds = market.paper_report()[0], lambda order: [{"symbol": "S0", "next_open": order}, {"symbol": "S1", "next_open": "wait"}]
     review = ap.Action("paper-review", "", "sim", {"paper": row["id"], "last": 1})
     for change, words in (({"positions": holds("hold")}, None), ({"positions": holds("sell short")}, "vai vender a descoberto S0 na próxima abertura"),
-                          ({"positions": [], "bars": 90, "confidence": 0.99}, "99% de confiança"),
+                          ({"positions": [], "bars": 90, "confidence": 0.9993}, "mais de 99% de confiança"),
                           ({"positions": holds("buy"), "bars": 90, "max_drawdown": -0.9}, "deixei de a seguir")):
         before = len(news(market))
         monkeypatch.setattr(type(market), "paper_report", lambda self, row={**row, **change}: [row])

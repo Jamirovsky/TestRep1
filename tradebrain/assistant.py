@@ -16,7 +16,7 @@ from .autopilot import FRONTIER, briefing, link, study
 from .data import DataError
 from .memory import now
 from .strategy import BLOCKS, MODES, describe
-from .words import KINDS as KIND_WORDS, STATUS, change, count, listed, num, orders
+from .words import KINDS as KIND_WORDS, STATUS, change, count, listed, num, orders, sure
 from .workspace import Workspace
 
 FAMILIES = sorted({b.family for b in BLOCKS.values()})
@@ -257,7 +257,7 @@ class Replies:
     def best(self, about):
         cards = [c for c in self._real() if c["status"] in ("validated", "promising")][:3]
         if cards:
-            return "As que se portaram melhor em dados nunca vistos: " + ", ".join(f"{c['name']} ({STATUS[c['status']]}, {c['confidence']:.0%} de confiança)" for c in cards) + ".", [link(c) for c in cards]
+            return "As que se portaram melhor em dados nunca vistos: " + ", ".join(f"{c['name']} ({STATUS[c['status']]}, {sure(c['confidence'])} de confiança)" for c in cards) + ".", [link(c) for c in cards]
         ideas = sorted((c for c in self._real() if c["status"] == "idea"), key=lambda c: -c["score"])[:3]
         if not ideas:
             return "Ainda não tenho nada que valha a pena mostrar.", []

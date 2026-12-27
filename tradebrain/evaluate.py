@@ -17,7 +17,7 @@ from . import backtest
 from .data import Bars, bars_per_year, introduce, iso
 from .strategy import (BLOCKS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
                        spec_id)
-from .words import count, num
+from .words import count, num, sure
 
 WARMUP = 252  # bars before the first trade, so slow indicators are ready
 FOLDS = 5
@@ -252,9 +252,9 @@ def verdict(trades: int, raw: float, looks: int, where: str = "aos dados selados
         gate("Operações suficientes em dados selados", trades >= MIN_HOLDOUT_TRADES,
              f"{count(trades, 'operação fechada', 'operações fechadas')}, precisa de {MIN_HOLDOUT_TRADES}"),
         gate("Vantagem em dados nunca vistos", raw >= PROMISING_CONFIDENCE,
-             f"{raw:.0%} de confiança, precisa de {PROMISING_CONFIDENCE:.0%}"),
+             f"{sure(raw)} de confiança, precisa de {PROMISING_CONFIDENCE:.0%}"),
         gate("Não se explica pela sorte", adjusted >= VALIDATED_CONFIDENCE,
-             f"{adjusted:.0%} de confiança depois de {count(looks, 'consulta', 'consultas')} {where}, "
+             f"{sure(adjusted)} de confiança depois de {count(looks, 'consulta', 'consultas')} {where}, "
              f"precisa de {VALIDATED_CONFIDENCE:.0%}"),
     ]
     if not (gates[0]["passed"] and gates[1]["passed"] and adjusted >= EVEN_ODDS):

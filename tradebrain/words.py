@@ -30,6 +30,11 @@ def pct(x: float, places: int = 0) -> str:
     return f"{x:.{places}%}".replace(".", ",")
 
 
+def sure(x: float) -> str:
+    """Confidence, rounded down and never 100%: no test of the past can promise that."""
+    return "mais de 99%" if x > 0.99 else f"{int(x * 100 + 1e-9)}%"
+
+
 def change(x: float) -> str:
     """A gain or loss: +1,2%."""
     return f"{x:+.1%}".replace(".", ",")

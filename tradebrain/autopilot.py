@@ -22,7 +22,7 @@ import numpy as np
 from .data import FETCHERS, DataError, iso
 from .luck import WORN_OUT
 from .strategy import BLOCKS
-from .words import STATUS, change, count, listed, num, orders, pct, whole
+from .words import STATUS, change, count, listed, num, orders, pct, sure, whole
 from .workspace import Workspace
 
 STEP_IDEAS = 200  # ideas per step, so it can be interrupted every few seconds
@@ -243,7 +243,7 @@ class Autopilot:
             self.memory.say("news", f"Com dinheiro fictício, {row['name']} vai {listed(orders(row['positions']))} na próxima abertura.", about)
         if (row["confidence"] or 0) >= PAPER_PROVEN and not self.memory.setting(f"proven:{row['id']}"):
             self.memory.set(f"proven:{row['id']}", True)
-            text = f"{known}. São {pct(row['confidence'])} de confiança, em preços que não existiam quando foi inventada."
+            text = f"{known}. São {sure(row['confidence'])} de confiança, em preços que não existiam quando foi inventada."
             self.memory.write_journal(text, a.universe)
             self.memory.say("news", text, about)
             return text
