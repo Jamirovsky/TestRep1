@@ -91,7 +91,11 @@ def test_wishes_are_respected(market):
     market.brain("sim", 1).research(generations=5, batch=30, exams=0)
     specs = list(market.memory.specs("sim").values())
     assert len(specs) == 150 and all(s["mode"] == "long" and "reversion" not in families(s) for s in specs)
-    assert np.mean(["momentum" in families(s) for s in specs]) > 0.4
+    share = lambda some: np.mean(["momentum" in families(s) for s in some])
+    market.create("free", market.lab("sim").full, "synthetic", "1d")
+    market.memory.set("taste", {})
+    market.brain("free", 1).research(generations=5, batch=30, exams=0)
+    assert share(specs) > 1.5 * share(market.memory.specs("free").values())
 
 
 def test_developing_a_strategy_outranks_a_general_wish(market):

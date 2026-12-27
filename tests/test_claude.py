@@ -14,6 +14,7 @@ from tradebrain import claude, cli, data
 from tradebrain.assistant import respond
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError, synthetic
+from tradebrain.strategy import BLOCKS
 
 SIGN_IN = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_BASE_URL")
 
@@ -233,7 +234,7 @@ def test_every_question_tool_answers(market, service, talk):
     state, listed, shown, lessons, journal, blocks = (json.loads(text) for _, text in told)
     assert state["paper_accounts"][0]["name"] == best["name"] and state["markets"][0]["ideas"] == 60 and state["would_do_next"]["why"]
     assert listed["shown"][0]["id"] == best["id"] and listed["ideas_tried_in_all"] == 60
-    assert shown["rules"] and shown["development"]["trades"] and lessons["blocks"] and journal and len(blocks["blocks"]) == 14
+    assert shown["rules"] and shown["development"]["trades"] and lessons["blocks"] and journal and len(blocks["blocks"]) == len(BLOCKS)
 
 
 def test_the_owner_can_have_a_strategy_tested_but_not_examined(market, service, talk):

@@ -8,7 +8,7 @@ from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError, synthetic
 from tradebrain.luck import Line, LuckLine
 from tradebrain.memory import Memory
-from tradebrain.strategy import normalize, spec_id
+from tradebrain.strategy import SpecError, compares, normalize, spec_id
 from tradebrain.workspace import Workspace
 
 
@@ -80,10 +80,10 @@ def test_near_copies_do_not_use_up_looks(tmp_path, monkeypatch):
 
     def worst_overlap(folder):
         ws = Workspace(tmp_path / folder)
-        ws.create("sim", [synthetic(f"S{i}", 40 + i, n=1500) for i in range(2)], "synthetic", "1d")
+        ws.create("sim", [synthetic(f"S{i}", 40 + i, n=1500) for i in range(4)], "synthetic", "1d")
         monkeypatch.setattr(type(ws.lab("sim")), "dev_gates", lambda self, spec: [{"label": "x", "passed": True, "detail": ""}])
         for seed in (1, 2):
-            research(ws, seed=seed, generations=4, batch=25, exams=3)
+            research(ws, seed=seed, generations=4, batch=25, exams=5)
         shown = [ws.lab("sim").develop(spec).returns for spec in (o["spec"] for o in ws.memory.opened("sim"))]
         ws.memory.close()
         assert len(shown) >= 3
@@ -93,6 +93,15 @@ def test_near_copies_do_not_use_up_looks(tmp_path, monkeypatch):
     monkeypatch.setattr(brain_module, "SAME_IDEA", 2.0)
     monkeypatch.setattr(brain_module, "COPY", 2.0)
     assert worst_overlap("careless") > 0.8
+
+
+def test_a_lone_symbol_is_never_compared(ws):
+    ws.create("one", [synthetic("S", 1, n=900)], "synthetic", "1d")
+    ws.memory.set("taste", {"favour": ["relative"]})
+    ws.brain("one", 1).research(generations=2, batch=40, exams=0)
+    assert ws.memory.ideas("one") == 80 and not any(compares(s) for s in ws.memory.specs("one").values())
+    with pytest.raises(SpecError, match="só tem um símbolo"):
+        ws.add_strategy("one", next(s for s in CLASSICS if compares(s)))
 
 
 def test_failures_are_always_listed(market):

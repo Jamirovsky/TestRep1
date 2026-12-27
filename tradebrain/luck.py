@@ -55,7 +55,7 @@ def coin_flip(bars: list[Bars], seed: int) -> list[Bars]:
 
 
 def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int, float]:
-    """Study one coin-flip copy for `ideas` more ideas. Returns (world, ideas so far, best score)."""
+    """Study one coin-flip copy for `ideas` more ideas. Returns (world, new ideas it could think of, best score)."""
     from .brain import Brain  # brain.py imports this module
 
     name, root = universe["name"], Path(home)
@@ -76,7 +76,7 @@ def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int
             batch = min(ideas, 40)
             brain.research(generations=1, batch=batch, exams=0)
             ideas -= batch
-        return world, memory.ideas(name), memory.best(name)
+        return world, memory.ideas(name) - done, memory.best(name)
     finally:
         memory.close()
 
@@ -117,11 +117,10 @@ class LuckLine:
                 if should_stop():
                     return None
                 asked = {w: min(CHUNK, target - done[w]) for w in behind}
-                for world, ideas, best in run([(home, universe, w, n) for w, n in asked.items()]):
+                for world, new, best in run([(home, universe, w, n) for w, n in asked.items()]):
                     # A copy that can hardly think of anything new is finished: more tries would not change its best.
-                    worn_out = ideas - done[world] <= WORN_OUT * asked[world]
-                    done[world] = ideas = target if worn_out else ideas
-                    self.memory.set_luck(self.universe, world, ideas, best)
+                    done[world] = target if new <= WORN_OUT * asked[world] else done[world] + new
+                    self.memory.set_luck(self.universe, world, done[world], best)
                 on_progress({"stage": "luck", "done": sum(min(d, target) for d in done.values()), "of": target * WORLDS})
             return self.line()
 

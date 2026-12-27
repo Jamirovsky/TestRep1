@@ -62,9 +62,19 @@ def test_luck_gets_the_same_effort_and_resumes(market):
 
 
 def test_a_copy_that_runs_out_of_ideas_does_not_stall(market, monkeypatch):
-    monkeypatch.setattr("tradebrain.luck.explore", lambda home, u, world, ideas: (world, 7, 0.4))  # never more than 7
+    monkeypatch.setattr("tradebrain.luck.explore", lambda home, u, world, ideas: (world, 2, 0.4))  # hardly a new thought
     line = LuckLine(market.memory, market.home, "sim", 0).catch_up(50)
     assert (line.best, line.ideas) == (0.4, 50)
+
+
+def test_a_worn_out_copy_gets_its_full_share_of_later_tries(market, monkeypatch):
+    """New building blocks give a finished copy something to think about again, as they do the real search."""
+    asked = []
+    monkeypatch.setattr("tradebrain.luck.explore", lambda home, u, world, ideas: (world, asked.append(ideas) or ideas, 0.4))
+    for world in range(WORLDS):
+        market.memory.set_luck("sim", world, 1000, 0.3)  # what it was credited with when it wore out
+    assert LuckLine(market.memory, market.home, "sim", 0).catch_up(1150).ideas == 1150
+    assert asked == [150] * WORLDS
 
 
 def test_separate_processes_agree_with_one(market):

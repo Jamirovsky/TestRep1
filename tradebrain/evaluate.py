@@ -14,7 +14,7 @@ from statistics import NormalDist
 import numpy as np
 
 from . import backtest
-from .data import Bars, bars_per_year, iso
+from .data import Bars, bars_per_year, introduce, iso
 from .strategy import (BLOCKS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
                        spec_id)
 from .words import count, num
@@ -131,7 +131,7 @@ class Lab:
     """Runs strategies over one universe, keeping development and holdout apart."""
 
     def __init__(self, bars: list[Bars], holdout_start: int, cost_bps: float, borrow_annual: float):
-        self.full = bars
+        self.full = introduce(bars)
         self.holdout_start = holdout_start
         self.cost = cost_bps / 1e4
         self.borrow_annual = borrow_annual
@@ -144,6 +144,7 @@ class Lab:
                 self.dev.append(b.head(cut))
         if not self.dev:
             raise SpecError(f"histórico insuficiente: um símbolo precisa de mais de {WARMUP + 50} barras antes dos dados selados")
+        introduce(self.dev)
         self.dev_bars = len(np.unique(np.concatenate([b.ts[WARMUP:] for b in self.dev])))
 
     # -- running

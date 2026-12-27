@@ -23,7 +23,7 @@ from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
 from .luck import LuckLine
 from .memory import SHRINK, Memory, now
 from .strategy import (BLOCKS, EXIT_BLOCKS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
-                       VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
+                       VOL_TARGET, SpecError, compares, design, families, name, niche, normalize, spec_id)
 from .words import STATUS, count, num, signed, whole
 
 EXPLORE = 0.3  # share of block choices made with no regard to past results
@@ -51,6 +51,9 @@ CLASSICS = [normalize({**_plain, **s}) for s in [
     {"mode": "both", "entry": [_when("macd", fast=12, slow=26, signal=9)],
      "exit": [_when("macd", fast=12, slow=26, signal=9)]},
     {"entry": [_when("roc", n=250, pct=0)], "exit": [_when("roc", n=250, pct=0)], "vol_target": 0.15},
+    {"entry": [_when("strongest", n=120, pct=35)], "exit": [_when("strongest", n=120, pct=50)]},
+    {"entry": [_when("strongest", n=250, pct=35), _when("roc", n=250, pct=0)], "exit": [_when("strongest", n=250, pct=50), _when("roc", n=250, pct=0)]},
+    {"entry": [_when("laggard", n=5, pct=20), _when("sma_side", n=200)], "exit": [_when("laggard", n=5, pct=50)], "max_hold": 5},
 ]]
 
 
@@ -66,6 +69,7 @@ class Brain:
         self.children: Counter = Counter()
         self.settings_tried: Counter = Counter()  # per design
         self.kind_tried: Counter = Counter()  # per niche
+        self.alone = len(lab.dev) < 2  # nothing to compare the symbol with
         self.taste: dict = memory.setting("taste") or {}
 
     # -- learning
@@ -76,6 +80,8 @@ class Brain:
         for role, keys in (("entry", list(BLOCKS)), ("exit", EXIT_BLOCKS)):
             pull = np.exp(np.clip([lift.get((role, k), 0.0) for k in keys], -1, 1) / 0.25)
             odds = (1 - EXPLORE) * pull / pull.sum() + EXPLORE / len(keys)
+            if self.alone:
+                odds *= [not BLOCKS[k].compares for k in keys]
             if role == "entry":  # the owner's wishes
                 favour, avoid = self.taste.get("favour", []), self.taste.get("avoid", [])
                 odds *= [0 if BLOCKS[k].family in avoid else 3 if BLOCKS[k].family in favour else 1 for k in keys]
@@ -142,6 +148,8 @@ class Brain:
         return {**other, "mode": spec["mode"], "entry": spec["entry"]}
 
     def _welcome(self, spec: dict) -> bool:
+        if self.alone and compares(spec):
+            return False
         if self.focus:
             return True  # asked for by name, which outranks a general wish
         avoid = self.taste.get("avoid", [])

@@ -120,6 +120,38 @@ def _volume_ratio(b, n):
     return _ratio(b.volume, _shift(_windowed(b.volume, n, lambda w: w.mean(axis=1)), 1), 0.0)
 
 
+def _of_peers(b, name, n):
+    """An indicator of every symbol in the market, one row each, as last known when each of b's bars closed."""
+    out = np.full((len(b.peers), len(b)), np.nan)
+    for row, peer in zip(out, b.peers):
+        at = np.searchsorted(peer.ts, b.ts, "right") - 1
+        known = at >= 0
+        row[known] = ind(peer, name, n)[at[known]]
+    return out
+
+
+def _place(b, n):
+    """Where the symbol stands in its market by return over n bars, and how many could be compared.
+
+    Three rows: how many did better, how many did worse, and how many were compared. Blank with nobody to compare to.
+    """
+    if len(b.peers) < 2:
+        return np.full((3, len(b)), np.nan)
+    mine, all_ = ind(b, "roc", n), _of_peers(b, "roc", n)
+    known = (~np.isnan(all_)).sum(axis=0).astype(float)
+    known[np.isnan(mine) | (known < 2)] = np.nan
+    return np.stack([(all_ > mine).sum(axis=0), (all_ < mine).sum(axis=0), known])
+
+
+def _breadth(b, n):
+    """Share of the market's symbols that closed above their own n-bar average."""
+    if len(b.peers) < 2:
+        return np.full(len(b), np.nan)
+    gap = _of_peers(b, "zscore", n)
+    known = (~np.isnan(gap)).sum(axis=0)
+    return np.where(known > 1, (gap > 0).sum(axis=0) / np.maximum(known, 1), np.nan)
+
+
 def _realized_vol(b, n):
     """Per-bar standard deviation of log returns."""
     returns = np.log(b.close / _shift(b.close, 1))
@@ -130,7 +162,7 @@ _TABLE = {
     "sma": _sma, "ema": _ema, "std": _std, "atr": _atr, "rsi": _rsi, "roc": _roc, "macd_hist": _macd_hist,
     "di": _directional, "adx": _adx, "prior_high": _prior_high, "prior_low": _prior_low, "zscore": _zscore,
     "close_location": _close_location, "vol_rank": _vol_rank, "volume_ratio": _volume_ratio,
-    "realized_vol": _realized_vol,
+    "realized_vol": _realized_vol, "place": _place, "breadth": _breadth,
 }
 
 

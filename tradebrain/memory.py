@@ -139,6 +139,12 @@ class Memory:
                         " SELECT kept FROM trials WHERE universe = ? ORDER BY rowid DESC LIMIT ?)", universe, window)
         return row["kept"], row["n"]
 
+    def first_used(self, universe: str) -> dict[str, int]:
+        """Each building block ever tried here, and how many ideas had been tried before it was."""
+        order = "SELECT strategy_id, ROW_NUMBER() OVER (ORDER BY rowid) - 1 AS n FROM trials WHERE universe = ?"
+        return {r["block"]: r["n"] for r in self._rows(
+            f"SELECT b.block, MIN(t.n) AS n FROM ({order}) t JOIN strategy_blocks b ON b.strategy_id = t.strategy_id GROUP BY b.block", universe)}
+
     def record(self, spec: dict, universe: str, score: float, op: str, kept: bool,
                parents: list[str] = (), run_id: int | None = None) -> str:
         """Remember one trial, right away, so an interrupted run loses nothing."""

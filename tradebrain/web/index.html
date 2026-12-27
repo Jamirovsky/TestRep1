@@ -388,7 +388,7 @@ const DOING = { idle: "A acordar", off: "Em pausa", thinking: "A decidir o que f
   settle: "A terminar um mercado", explore: "À procura de um mercado novo", rest: "A descansar", error: "Algo correu mal" };
 const DID = { ...DOING, update: "Preços novos", "paper-review": "Conta fictícia revista", "paper-open": "Conta fictícia aberta", research: "Estratégias inventadas", luck: "Sorte medida",
   exam: "Exame feito", settle: "Mercado terminado", explore: "Mercado novo", rest: "Descanso", error: "Erro" };
-const KIND = { trend: "tendência", momentum: "momento", breakout: "rutura", reversion: "reversão", volatility: "volatilidade", volume: "volume", short: "vendas", long: "compras" };
+const KIND = { trend: "tendência", momentum: "momento", breakout: "rutura", reversion: "reversão", volatility: "volatilidade", volume: "volume", relative: "comparação", short: "vendas", long: "compras" };
 const MAY = [["update_data", "Ir buscar preços novos", "Ao Yahoo e à Binance, para os mercados que já tem"], ["add_markets", "Juntar mercados", "Quando já estudou tudo o que tem"], ["open_paper", "Abrir e fechar contas fictícias", "Nunca com dinheiro a sério"]];
 const clock = (at) => new Date(at).toLocaleString("pt-PT", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 

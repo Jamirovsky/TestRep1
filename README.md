@@ -92,9 +92,14 @@ mercado, procurar um mercado novo, descansar. Todos os mercados passam pelo mesm
 que a sorte sozinha conseguiria ali, examina as melhores ideias, e depois deixa-o em paz até haver preços
 novos. Três botões no Início controlam o que pode fazer sem perguntar.
 
-**Inventar.** Uma estratégia é uma pequena receita feita de 14 blocos (tendência, momento, rutura,
-reversão, volatilidade, volume), mais saídas, stops, alvos e tamanho das posições. O cérebro começa por
-ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
+**Inventar.** Uma estratégia é uma pequena receita feita de 17 blocos (tendência, momento, rutura,
+reversão, volatilidade, volume, comparação), mais saídas, stops, alvos e tamanho das posições. O cérebro
+começa por ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
+
+Os blocos de comparação olham para o mercado inteiro: compram o símbolo mais forte do grupo, ou o que ficou
+para trás, ou só negoceiam quando a maioria acompanha. Precisam de um mercado com pelo menos dois símbolos.
+Quando o cérebro aprende blocos novos, volta uma vez aos mercados que já tinha dado por estudados, sem
+passar do limite de ideias de cada um.
 
 **Não andar às voltas.** Guarda a melhor estratégia *de cada tipo*, e:
 
@@ -177,6 +182,8 @@ se aguentam, e uma ferramenta que dissesse o contrário é que seria de desconfi
 - Os testes no passado são estimativas. As ordens são executadas na abertura da barra seguinte, mais um
   custo fixo (0,03% por ordem no Yahoo, 0,12% na Binance; define o teu com `--cost-bps`). Na vida real pode
   ser pior.
+- O capital é dividido em partes iguais pelos símbolos do mercado. Uma estratégia que só tem um de seis
+  usa um sexto do dinheiro, e o resto fica parado.
 - As posições podem ter frações, o dinheiro parado não rende, e não há alavancagem.
 - Os símbolos que escolhes hoje são os que sobreviveram, o que favorece qualquer teste no passado.
 - Os dados selados protegem da sorte, não de os mercados mudarem. Segue uma estratégia com dinheiro

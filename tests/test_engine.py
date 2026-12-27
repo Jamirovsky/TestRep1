@@ -5,7 +5,7 @@ import pytest
 
 from tradebrain import backtest
 from tradebrain.brain import CLASSICS, Brain
-from tradebrain.data import Bars, synthetic
+from tradebrain.data import Bars, introduce, synthetic
 from tradebrain.strategy import BLOCKS, Signals, normalize, signals
 
 COST, BORROW = 0.0007, 0.00002
@@ -92,10 +92,12 @@ def test_matches_slow_engine(seed):
 
 
 def test_never_sees_the_future():
-    """Cutting off later bars must not change any earlier decision or result."""
-    full = synthetic("X", 5, n=800)
+    """Cutting off later bars, of every symbol, must not change any earlier decision or result."""
+    group = introduce([synthetic("X", 5, n=800), synthetic("Y", 6, n=700), synthetic("Z", 7, n=800)])  # one starts late
+    full = group[0]
+    assert sum(any(BLOCKS[c["block"]].compares for c in s["entry"]) and signals(s, full, 365.25).entry.any() for s in SPECS) > 10
     for cut in (500, 651):
-        short = full.head(cut)
+        short = introduce([b.head(int(np.searchsorted(b.ts, full.ts[cut]))) for b in group])[0]
         for spec in SPECS:
             a, b = signals(spec, full, 365.25), signals(spec, short, 365.25)
             for field in ("entry", "exit_long", "exit_short", "size", "atr"):

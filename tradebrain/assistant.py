@@ -22,7 +22,8 @@ from .workspace import Workspace
 FAMILIES = sorted({b.family for b in BLOCKS.values()})
 KINDS = {**{f: f for f in FAMILIES}, "volatile": "volatility", "breakouts": "breakout", "trends": "trend", "trending": "trend",
          "reversal": "reversion", "reversals": "reversion", "shorts": "short", "shorting": "short", "short": "short",
-         "longs": "long", "long": "long",
+         "longs": "long", "long": "long", "rotation": "relative", "strongest": "relative", "comparing": "relative",
+         "comparacao": "relative", "comparacoes": "relative", "comparar": "relative", "rotacao": "relative", "rotacoes": "relative", "relativa": "relative",
          "tendencia": "trend", "tendencias": "trend", "momento": "momentum", "impulso": "momentum", "rutura": "breakout", "ruturas": "breakout",
          "ruptura": "breakout", "rupturas": "breakout", "rompimento": "breakout", "rompimentos": "breakout", "reversao": "reversion",
          "reversoes": "reversion", "volatilidade": "volatility", "volumes": "volume", "venda": "short", "vendas": "short",
@@ -341,7 +342,7 @@ class Replies:
         taste = self.memory.setting("taste") or {}
         taste = {add: sorted({*taste.get(add, []), *kinds}), other: [k for k in taste.get(other, []) if k not in kinds]}
         avoid = set(taste.get("avoid", []))
-        directional = {b.family for b in BLOCKS.values() if b.directional}
+        directional = {b.family for b in BLOCKS.values() if b.directional and not b.compares}  # those need company to compare with
         if directional <= avoid or set(MODES) - {"both"} <= avoid:
             raise ValueError("assim não me sobrava nada com que construir")
         self.memory.set("taste", taste)

@@ -37,6 +37,7 @@ class Bars:
     close: np.ndarray
     volume: np.ndarray
     cache: dict = field(default_factory=dict, repr=False, compare=False)
+    peers: list["Bars"] = field(default_factory=list, repr=False, compare=False)  # its whole market, itself included; see `introduce`
 
     def __len__(self) -> int:
         return len(self.ts)
@@ -69,6 +70,16 @@ class Bars:
                             "(high/low não contêm open/close), por isso estes dados não são de confiança")
         self.high, self.low = np.maximum(self.high, top), np.minimum(self.low, bottom)
         return self
+
+
+def introduce(bars: list[Bars]) -> list[Bars]:
+    """Let the symbols of one market be compared with each other.
+
+    All must end at the same moment: what is cut off one symbol must not be reachable through another.
+    """
+    for b in bars:
+        b.peers = bars
+    return bars
 
 
 def bars_per_year(ts: np.ndarray) -> float:
