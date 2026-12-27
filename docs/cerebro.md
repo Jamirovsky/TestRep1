@@ -43,6 +43,10 @@ cerebro catalogo estrategias.json
 
 O formato está em [catalogo.md](catalogo.md). As fichas com `spec` são testadas pelo cérebro logo depois das clássicas. Algumas fichas sem `spec` estão traduzidas em `cerebro/traducoes.py`, com o que muda em cada uma.
 
+## Custos novos, notas novas
+
+Se a forma de medir custos mudar, pausa o motor, fecha a plataforma e corre `cerebro reavaliar metais-H4`. Mede os custos outra vez, volta a pontuar tudo o que se testou nesse mercado, mede a sorte de novo e corrige os exames já feitos, sem os contar duas vezes.
+
 ## O que ele faz, por ordem
 
 1. **Preços.** Busca um grupo de pares num timeframe e guarda os custos de cada par. Os últimos 25% ficam selados.

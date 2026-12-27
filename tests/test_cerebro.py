@@ -111,6 +111,8 @@ def test_o_spread_e_medido_por_quarto_de_hora(monkeypatch):
     falso.copy_ticks_from = lambda s, t, *a: np.array([(t, 1.0, 1.00049), (t + 9, 1.0, 1.00001), (t + 20, 1.0, 1.00001)], dtype=[("time", int), ("bid", float), ("ask", float)])
     assert mt5._spread_dos_ticks(falso, "EURUSD", barras_mt5(1.0, 0))[4] == pytest.approx(49)  # o primeiro tick é o que se paga
     c = mt5.custos(info(point=1e-5), barras_mt5(1.0, 0), 0.1, dia)
+    fechado = mt5.custos(info(point=1e-5), barras_mt5(1.0, 0), 0.1, [None] * 4 + dia[4:])
+    assert fechado["spread_day"][:4] == [c["spread_day"][4]] * 4  # à meia-noite não há preços: paga-se o spread da abertura
     assert c["pior_hora"] == "01:00" and c["spread_day"][4] == pytest.approx(4.5) and c["spread_day"][20] == pytest.approx(0.2)
     assert c["other_bps"] == pytest.approx(0.02 + 0.1) and c["fill_bps"] == pytest.approx(0.12 + 0.1)
 
@@ -156,6 +158,22 @@ def test_so_ha_ea_de_quem_passou_no_exame(of):
     assert of.ficha(sid, "demo-H1")["ea"] is None and motor._montar(of.memory.universes()) is None
 
 
+def test_custos_novos_corrigem_notas_e_exames(of):
+    mercado_inventado(of, barras=8000, vantagem=0.9)
+    m, nome = Motor(of, Palco()), "demo-H1"
+    while not of.memory.looks(nome):
+        m.passo()
+    vista = of.memory.opened(nome)[0]["id"]
+    antes, ideias, looks = of.memory.strategy(vista, nome), of.memory.ideas(nome), of.memory.looks(nome)
+    igual = of.reavaliar(nome)
+    assert igual["melhor"] == pytest.approx(antes["score"], abs=0.5) and of.memory.strategy(vista, nome)["score"] == pytest.approx(antes["score"])
+    caro = {s: {"fill_bps": 60.0, "long_annual": 0.0, "short_annual": 0.0} for s in of.universe(nome)["symbols"]}
+    r = of.reavaliar(nome, caro)
+    depois = of.memory.strategy(vista, nome)
+    assert depois["score"] < antes["score"] and depois["status"] == "failed" and depois["holdout"]["cagr"] < antes["holdout"]["cagr"]
+    assert (of.memory.ideas(nome), of.memory.looks(nome)) == (ideias, looks) and r["sorte"] is not None
+
+
 def test_avisos_dizem_porque_desconfiar():
     def pista(ganhos, hora, retornos):
         ops = [Trade(1, i, i + 1, 1.0, 1.0, 1.0, g, "time") for i, g in enumerate(ganhos)]
@@ -167,7 +185,7 @@ def test_avisos_dizem_porque_desconfiar():
     mau = pista([0.1] * 5 + [-0.01] * 30, 1, {"A": ruido[0], "B": ruido[0] + 0.1 * ruido[1]})
     dia = [1.0] * 4 + [50.0] * 4 + [1.0] * 88
     rotulos = {a["rotulo"] for a in avisos({"stop": None}, mau, {"A": {"spread_day": dia}}, 3600)}
-    assert rotulos == {"Não tem stop", "Lucro concentrado", "Presa a umas horas", "Entra com o spread aberto", "Pares quase iguais"}
+    assert rotulos == {"Não tem stop", "Lucro concentrado", "Presa a umas horas", "Entra com o spread aberto", "A perder ultimamente", "Pares quase iguais"}
     bom = pista([0.02, -0.01] * 20, 12, {"A": ruido[0], "B": ruido[1]})
     assert avisos({"stop": {"kind": "fixed", "atr": 2}}, bom, {}, 14400) == []
 

@@ -24,6 +24,10 @@ def avisos(spec: dict, track, custos: dict, segundos: float) -> list[dict]:
         ganhos = np.sort([t.pnl for _, t in feitas])[::-1]
         if ganhos.sum() > 0 and ganhos[MAIORES:].sum() <= 0:
             aviso("Lucro concentrado", f"Sem as {MAIORES} maiores das {len(ganhos)} operações, o conjunto perdia dinheiro.")
+        por_data = [t.pnl for _, t in sorted(feitas, key=lambda x: track.stamps[x[0]][x[1].entry])]
+        ultimas = por_data[-max(MIN_OPERACOES, len(por_data) // 5):]
+        if sum(por_data) > 0 and sum(ultimas) < 0:
+            aviso("A perder ultimamente", f"As últimas {len(ultimas)} operações, somadas, dão prejuízo.")
     if feitas and segundos <= 3600:
         quartos = np.array([int(track.stamps[s][t.entry]) // 900 % 96 for s, t in feitas])
         horas = np.bincount(quartos // 4, minlength=24)

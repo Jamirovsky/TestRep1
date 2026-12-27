@@ -77,6 +77,21 @@ def cmd_catalogo(a):
     print(f"{len(entradas)} estratégias no catálogo; {sum(e['spec'] is not None for e in entradas)} o cérebro consegue testar.")
 
 
+def cmd_reavaliar(a):
+    of = Oficina(a.pasta)
+    if of.memory.setting("autopilot"):
+        raise DataError("pausa primeiro o motor e fecha a plataforma")
+    for nome in a.mercados:
+        u, custos = of.universe(nome), None
+        if u["source"] == "mt5":
+            custos = mt5.custos_de(u["symbols"], u["interval"], (of.memory.setting("mt5") or {}).get("comissao_bps", 0.0))
+        r = of.reavaliar(nome, custos, lambda fase, i, n: print(f"\r{nome}: {fase} {i} de {n}      ", end="", flush=True))
+        num = lambda x: "sem medir" if x is None else f"{x:.2f}"
+        print(f"\r{nome}: {r['ideias']} ideias; melhor {num(r['melhor'])}, sorte {num(r['sorte'])}")
+        for sid, antes, c in r["exames"]:
+            print(f"    {sid[:4]}: {antes} -> {c['status']}, confiança {c['confidence']:.0%}")
+
+
 def main(argv=None) -> int:
     topo = argparse.ArgumentParser(prog="cerebro", description="Cérebro de trading: propõe, monta, testa e otimiza estratégias. Não envia ordens.")
     topo.add_argument("--pasta", default="cerebro-dados", help="onde guarda a memória e os preços (por omissão ./cerebro-dados)")
@@ -93,6 +108,7 @@ def main(argv=None) -> int:
         p.add_argument("--sem-navegador", action="store_true")
     junta(sub, "correr", cmd_correr, "corre o motor sem interface").add_argument("--passos", type=int)
     junta(sub, "catalogo", cmd_catalogo, "traz a base de estratégias (JSON)").add_argument("ficheiro", type=Path)
+    junta(sub, "reavaliar", cmd_reavaliar, "mede outra vez os custos de um mercado e volta a pontuar tudo o que lá se testou").add_argument("mercados", nargs="+")
     m = sub.add_parser("mt5", help="o MT5 do cérebro").add_subparsers(dest="mt5", required=True, metavar="ação")
     p = junta(m, "preparar", cmd_mt5_preparar, "cria uma cópia do MT5 só para o cérebro")
     p.add_argument("origem", type=Path, help="uma instalação do MT5 da corretora; só é lida")

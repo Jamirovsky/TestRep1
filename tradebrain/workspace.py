@@ -127,7 +127,7 @@ class Workspace:
         u = self.universe(name)
         paths = [self.folder(name) / f"{s}.csv" for s in u["symbols"]]
         key = (str(self.home), name)
-        stamp = tuple(p.stat().st_mtime_ns for p in paths)
+        stamp = tuple(p.stat().st_mtime_ns for p in [*paths, self.folder(name) / "costs.json"] if p.exists())
         with self._lock:
             if key not in self._labs or self._labs[key][0] != stamp:
                 bars = [data.read_csv(p, s) for p, s in zip(paths, u["symbols"])]

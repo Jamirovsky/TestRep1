@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -9,8 +10,8 @@ import numpy as np
 
 from tradebrain.brain import Brain
 from tradebrain.data import Bars, iso
-from tradebrain.evaluate import FOLDS, MIN_DEV_TRADES, WARMUP, edge
-from tradebrain.strategy import INTRADAY, families, spec_id
+from tradebrain.evaluate import FOLDS, MIN_DEV_TRADES, WARMUP, edge, gate
+from tradebrain.strategy import INTRADAY, families, niche, spec_id
 from tradebrain.workspace import Workspace, curve, trade_list
 
 from . import catalogo, mt5, pt
@@ -101,6 +102,41 @@ class Oficina(Workspace):
         barras = [b for b in barras if len(b) >= 600 and np.searchsorted(b.ts, corte) > WARMUP + 300] or barras
         return self.create(nome, barras, "mt5", intervalo, int(min(b.ts[0] for b in barras)),
                            costs={b.symbol: cobra[b.symbol] for b in barras})
+
+    def reavaliar(self, nome: str, custos: dict | None = None, avancar=lambda *_: None) -> dict:
+        """Volta a pontuar tudo o que já se tentou num mercado, com custos novos, e corrige os exames já feitos.
+
+        Os olhares aos dados selados continuam contados. A linha da sorte mede-se de novo, com os mesmos custos.
+        """
+        m, u = self.memory, self.universe(nome)
+        if custos:
+            (self.folder(nome) / "costs.json").write_text(json.dumps(custos, indent=1), encoding="utf-8")
+        antes = {c["id"]: c["status"] for c in m.strategies(nome) if c["holdout"]}
+        c, lab, feitas = Brain(m, self.lab(nome), nome), self.lab(nome), []
+        c.focus, c.pool = None, {}
+        specs = m.specs(nome)
+        for i, (sid, spec) in enumerate(specs.items()):  # pela ordem em que foram inventadas
+            nota, forma = lab.measure(spec)
+            e = {"id": sid, "spec": spec, "score": nota, "shape": forma}
+            ficou, _ = c._admit(e)
+            if ficou:
+                c.pool[niche(spec)] = e
+            feitas.append((nota, int(ficou), sid))
+            if i % 50 == 0:
+                avancar("ideias", i, len(specs))
+        m.rejudge(nome, feitas, {k: e["id"] for k, e in c.pool.items()})
+        for f in (self.home / "luck").glob(f"{nome}-[0-9].db*"):
+            f.unlink()
+        for chave in (f"settled:{nome}", f"otimizacao:{nome}:", f"dossie:{nome}:"):
+            m.forget(chave)
+        linha = self.luck(nome).catch_up(len(specs), on_progress=lambda p: avancar("sorte", p["done"], p["of"])) if antes else None
+        for sid in antes:
+            spec, nota = m.spec(sid), next(n for n, _, s in feitas if s == sid)
+            provas = lab.dev_gates(spec) + [gate("Beats pure luck", nota > linha.best,
+                                                 f"score {nota:.2f}; the same search on {linha.worlds} coin-flip markets reached {linha.best:.2f}")]
+            m.regrade(sid, nome, provas, *lab.holdout_exam(spec))
+        return {"ideias": len(specs), "melhor": m.best(nome), "sorte": linha.best if linha else None, "intervalo": u["interval"],
+                "exames": [(sid, estado, m.strategy(sid, nome)) for sid, estado in antes.items()]}
 
     # -- escolher o par e o timeframe
 

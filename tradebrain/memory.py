@@ -155,7 +155,7 @@ class Memory:
     def specs(self, universe: str) -> dict[str, dict]:
         """Every strategy ever tried here, by id."""
         return {r["id"]: json.loads(r["spec"]) for r in self._rows(
-            "SELECT s.id, s.spec FROM trials t JOIN strategies s ON s.id = t.strategy_id WHERE t.universe = ?", universe)}
+            "SELECT s.id, s.spec FROM trials t JOIN strategies s ON s.id = t.strategy_id WHERE t.universe = ? ORDER BY t.rowid", universe)}
 
     def children(self, universe: str) -> dict[str, int]:
         """How many ideas have been bred from each strategy here."""
@@ -188,6 +188,27 @@ class Memory:
         if len(hits) != 1:
             raise KeyError(f"no strategy {prefix!r} in memory" if not hits else f"{prefix!r} matches several strategies")
         return hits[0]
+
+    def rejudge(self, universe: str, trials: list[tuple], archive: dict[str, str]) -> None:
+        """Replace every score here, as (score, kept, id), after the way of measuring them changed.
+
+        The luck line and whatever was decided from the old scores are forgotten. Looks at the holdout are not.
+        """
+        with self.db:
+            self.db.executemany("UPDATE trials SET score = ?, kept = ? WHERE strategy_id = ? AND universe = ?", [(*t, universe) for t in trials])
+            self.db.execute("DELETE FROM archive WHERE universe = ?", (universe,))
+            self.db.executemany("INSERT INTO archive VALUES (?, ?, ?)", [(universe, kind, sid) for kind, sid in archive.items()])
+            self.db.execute("DELETE FROM luck WHERE universe = ?", (universe,))
+
+    def regrade(self, sid: str, universe: str, dev_gates: list, holdout: dict, raw: float) -> None:
+        """Correct an exam already taken. It stays the same look."""
+        with self.db:
+            self.db.execute("UPDATE exams SET dev_gates = ?, holdout = ?, raw = ? WHERE strategy_id = ? AND universe = ?",
+                            (json.dumps(dev_gates), json.dumps(holdout), raw, sid, universe))
+
+    def forget(self, prefix: str) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM settings WHERE substr(key, 1, ?) = ?", (len(prefix), prefix))
 
     # -- exams
 
@@ -252,6 +273,8 @@ class Memory:
         status, sure = ("rejected" if gates else "idea"), None
         if row["raw"] is not None:
             status, sure, more = verdict(holdout["trades"], row["raw"], *chances)
+            if not all(g["passed"] for g in gates):  # rejudged since, and it would not have earned the exam
+                status = "failed"
             gates += more
         return {"id": row["id"], "name": row["name"], "niche": row["niche"], "origin": row["origin"],
                 "parents": json.loads(row["parents"]), "created_at": row["created_at"], "spec": json.loads(row["spec"]),

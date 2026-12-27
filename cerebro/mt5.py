@@ -246,11 +246,23 @@ def custos(info, r, comissao_bps: float = 0.0, spread_dia: list[float | None] = 
     out = {"fill_bps": round(bps(spread * (0.5 + DERRAPAGEM)) + comissao_bps, 4), "long_annual": por_ano(info.swap_long),
            "short_annual": por_ano(info.swap_short), "spread_pontos": round(spread, 2), "preco": preco, "digitos": info.digits}
     if medidos:
-        dia = [max(x, spread) if x is not None else spread for x in spread_dia]
+        # Com o mercado fechado, uma ordem só executa na primeira hora com preços, e paga o spread de lá.
+        seguinte = lambda q: next(x for k in range(96) if (x := spread_dia[(q + k) % 96]) is not None)
+        dia = [max(seguinte(q), spread) for q in range(96)]
         pior = int(np.argmax(dia))
         out |= {"spread_day": [round(bps(x), 4) for x in dia], "other_bps": round(bps(spread * DERRAPAGEM) + comissao_bps, 4),
                 "pior_spread": round(dia[pior], 2), "pior_hora": f"{pior // 4:02d}:{pior % 4 * 15:02d}"}
     return out
+
+
+def custos_de(simbolos: list[str], intervalo: str, comissao_bps: float = 0.0) -> dict:
+    """Os custos medidos outra vez, sem mexer nos preços guardados."""
+    with ligado() as mt5:
+        cobra = {}
+        for simbolo in simbolos:
+            r = _barras(mt5, simbolo, intervalo, BARRAS[intervalo])
+            cobra[simbolo] = custos(mt5.symbol_info(simbolo), r, comissao_bps, _spread_dos_ticks(mt5, simbolo, r))
+        return cobra
 
 
 def mercado(nomes: list[str], intervalo: str, comissao_bps: float = 0.0) -> tuple[list[Bars], dict]:
