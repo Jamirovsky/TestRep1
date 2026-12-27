@@ -143,18 +143,20 @@ Por isso:
 
 ## O julgamento funciona?
 
-Medido a 22 de dezembro de 2026:
+Mercados inventados, onde se sabe a resposta certa. Medido a 27 de dezembro de 2026, com 400 ideias em cada:
 
-| Dados | Mercados | Ideias testadas | Consultas aos selados | Validadas | Promissoras |
+| O que lá está | Mercados | Ideias testadas | Consultas aos selados | Validadas | Promissoras |
 |---|---|---|---|---|---|
-| Inventados, puro ruído (nada para encontrar) | 12 | 4800 | 5 | 0 | 1 |
-| Inventados, com uma vantagem escondida | 6 | 2400 | 18 | 13 | 5 |
-| Reais, escolhidos e estudados pelo piloto automático | 6 | 15 908 | 3 | 0 | 1 |
+| Puro ruído, nada para encontrar | 12 | 4800 | 2 | 0 | 1 |
+| Uma tendência escondida em cada símbolo | 6 | 2400 | 15 | 9 | 6 |
+| Um líder que vai mudando, tapado por um movimento comum a todos | 6 | 2400 | 5 | 1 | 2 |
 
-Encontra uma vantagem quando ela existe e não valida ruído, embora o ruído ainda possa chegar a
-"promissora" de vez em quando.
+Não valida ruído, embora o ruído ainda possa chegar a "promissora" de vez em quando. Encontra bem uma
+tendência. A troca de líder é muito mais difícil: em dois dos seis mercados nenhuma ideia bateu a sorte, e só
+num houve uma validada.
 
-Os mercados reais são os seis a que o piloto automático recorre sozinho. Demorou cerca de 15 minutos numa
+Os mercados reais são os seis a que o piloto automático recorre sozinho. Os números que se seguem são de 22 de
+dezembro, ainda sem os blocos de comparação: 15 908 ideias, 3 consultas, nenhuma validada. Demorou cerca de 15 minutos numa
 máquina de 4 núcleos, e depois descansou:
 
 | Mercado, barras diárias | Ideias | Melhor pontuação | Sorte pura | Consultas aos selados |

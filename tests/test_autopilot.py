@@ -75,15 +75,20 @@ def test_new_building_blocks_reopen_a_finished_market(ws, small, monkeypatch):
     for name, symbols in (("group", 3), ("lone", 1)):
         ws.create(name, [synthetic(f"S{i}", i, n=900) for i in range(symbols)], "synthetic", "1d")
     new = ["strongest", "laggard", "breadth"]
-    with monkeypatch.context() as earlier:  # a version that did not know them
-        for block in new:
-            earlier.delitem(BLOCKS, block)
-        earlier.setattr("tradebrain.brain.EXIT_BLOCKS", [k for k in EXIT_BLOCKS if k not in new])
-        earlier.setattr("tradebrain.brain.CLASSICS", CLASSICS[:8])
-        drive(ws)
+    known = dict(BLOCKS)
+    try:
+        with monkeypatch.context() as earlier:  # a version that did not know them
+            for block in new:
+                del BLOCKS[block]
+            earlier.setattr("tradebrain.brain.EXIT_BLOCKS", [k for k in EXIT_BLOCKS if k not in new])
+            earlier.setattr("tradebrain.brain.CLASSICS", CLASSICS[:8])
+            drive(ws)
+    finally:  # back in the same order, which the search depends on
+        BLOCKS.clear()
+        BLOCKS.update(known)
     before = {n: ws.memory.ideas(n) for n in ("group", "lone")}
     first = Autopilot(ws).decide()
-    assert (first.kind, first.universe) == ("research", "group") and "blocos novos" in first.why and "Mais forte do grupo" in first.why
+    assert (first.kind, first.universe) == ("research", "group") and "blocos novos (Mais forte do grupo, Atrasado do grupo e Maioria do grupo)" in first.why
     assert "research" in [a.kind for a in drive(ws)] and drive(ws)[0].kind == "rest"
     assert before["group"] + 60 <= ws.memory.ideas("group") <= study(ws, ws.universe("group")).limit
     assert ws.memory.ideas("lone") == before["lone"]  # nobody to compare it with
