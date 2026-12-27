@@ -78,3 +78,12 @@ def test_ticks_do_mt5_cortados_ao_intervalo(monkeypatch):
     assert s.min() >= 86400 * 5 - 1800 and s.max() < 86400 * 5 + 1800 and (ask > bid).all()
     ticks(86400 * 5, 86400 * 5 + 60)
     assert falso.pedidos == 2
+
+
+def test_a_rutura_do_ouro_so_entra_no_dia_do_intervalo():
+    from cerebro.traducoes import TRADUCOES
+    b, spec = precos(), normalize(TRADUCOES["WEB-031"][0])
+    ops = run(b, signals(spec, b, 6000), spec, 1e-4, 0, 300).trades
+    horas = [int(b.ts[t.entry] // 3600 % 24) for t in ops]
+    assert len(ops) > 30 and min(horas) >= 9 and max(horas) <= 20
+    assert len({int(b.ts[t.entry] // 86400) for t in ops}) == len(ops)
