@@ -486,17 +486,22 @@ PAG.montar = async (main, mercado, id) => {
       h("button", { class: "text", onclick: () => { spec[papel].splice(i, 1); desenhar(); testar(); } }, "Tirar"))),
     spec[papel].length < max ? h("button", { style: "margin-top:6px", onclick: () => { const usados = spec[papel].map((c) => c.block); spec[papel].push(novo(vocab.blocos.find((b) => !usados.includes(b.chave) && b.direcional).chave)); desenhar(); testar(); } }, "Juntar condição") : null);
   const nada = "sem", talvez = (g) => [nada, ...g];
+  // Um campo opcional. `troca` é o campo que mede o mesmo de outra maneira, e não pode estar ao mesmo tempo.
+  const extra = (k, nome = (v) => String(v).replace(".", ","), troca) => escolha(talvez(vocab.extras[k]), spec[k] ?? nada, (v) => { spec[k] = v === nada ? null : v; if (troca && v !== nada) spec[troca] = null; }, (v) => v === nada ? v : nome(v));
   const desenhar = () => forma.replaceChildren(h("div", { class: "head" }, h("h1", {}, "Montar estratégia"), h("button", { onclick: fazer(async () => { const r = await api("/api/sugerir", { mercado: onde.value }); spec = r.spec; origem.textContent = `Proposta do cérebro (${r.origem}), com o que já aprendeu em ${onde.value}.`; desenhar(); testar(); }) }, "Pedir uma ideia ao cérebro")), origem,
     h("div", { class: "row", style: "margin-top:10px" }, h("label", {}, "Testar em", onde), h("label", {}, "Sentido", escolha(vocab.modos, spec.mode, (v) => { spec.mode = v; }, (v) => ({ long: "Só compra", short: "Só venda", both: "Compra e venda" })[v]))),
     condicoes("entry", "Entra quando", "Todas as condições têm de se cumprir na mesma barra.", vocab.max_entrada), condicoes("exit", "Sai quando", "Basta uma, lida no sentido contrário ao da posição.", vocab.max_saida),
     h("div", { class: "row", style: "margin-top:18px" },
-      h("label", {}, "Stop", escolha(talvez(vocab.stops), spec.stop?.kind || nada, (v) => { spec.stop = v === nada ? null : { kind: v, atr: spec.stop?.atr || 2 }; }, (v) => ({ sem: "Sem stop", fixed: "Fixo", trail: "Móvel" })[v])),
+      h("label", {}, "Stop", escolha(talvez(vocab.stops), spec.stop?.kind || nada, (v) => { spec.stop = v === nada ? null : { kind: v, atr: spec.stop?.atr || 2 }; }, (v) => ({ sem: "Sem stop", fixed: "Fixo", trail: "Móvel", range: "Outro lado do intervalo" })[v])),
       spec.stop ? h("label", {}, "Distância (ATR)", escolha(vocab.stop_atr, spec.stop.atr, (v) => { spec.stop.atr = v; })) : null,
-      h("label", {}, "Alvo (ATR)", escolha(talvez(vocab.alvo_atr), spec.take_atr ?? nada, (v) => { spec.take_atr = v === nada ? null : v; })),
+      h("label", {}, "Alvo (ATR)", escolha(talvez(vocab.alvo_atr), spec.take_atr ?? nada, (v) => { spec.take_atr = v === nada ? null : v; if (v !== nada) spec.take_r = null; })),
       h("label", {}, "Barras no máximo", escolha(talvez(vocab.max_barras), spec.max_hold ?? nada, (v) => { spec.max_hold = v === nada ? null : v; })),
       h("label", {}, "Volatilidade visada", escolha(talvez(vocab.volatilidade), spec.vol_target ?? nada, (v) => { spec.vol_target = v === nada ? null : v; }, (v) => v === nada ? v : pct(v, 0).replace("+", ""))),
-      h("label", {}, "Fecha às", escolha(talvez(vocab.hora_saida), spec.exit_hour ?? nada, (v) => { spec.exit_hour = v === nada ? null : v; }, (v) => v === nada ? v : `${v}h`)),
-      spec.stop ? h("label", {}, "Stop na entrada após (ATR)", escolha(talvez(vocab.empate), spec.breakeven ?? nada, (v) => { spec.breakeven = v === nada ? null : v; })) : null),
+      h("label", {}, "Fecha às", extra("exit_hour", (v) => `${v}h`)),
+      h("label", {}, "Operações por dia", extra("daily_max", (v) => `até ${v}`)),
+      spec.stop ? h("label", {}, "Alvo (vezes o risco)", extra("take_r", undefined, "take_atr")) : null,
+      spec.stop ? h("label", {}, "Stop na entrada após (ATR)", extra("breakeven", undefined, "breakeven_r")) : null,
+      spec.stop ? h("label", {}, "Stop na entrada após (vezes o risco)", extra("breakeven_r", undefined, "breakeven")) : null),
     h("div", { class: "row", style: "margin-top:18px" }, h("button", { class: "main", onclick: fazer(async () => { const c = await api("/api/estrategias", { mercado: onde.value, spec }); location.hash = `#/estrategia/${encodeURIComponent(c.mercado)}/${c.id}`; }) }, "Guardar estratégia")));
   const testar = async () => {
     const meu = ++pedido;

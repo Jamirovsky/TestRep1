@@ -186,6 +186,11 @@ def _barras(mt5, simbolo: str, intervalo: str, quantas: int):
 
 
 def para_barras(simbolo: str, r) -> Bars:
+    """Um tick errado pode deixar um mínimo a zero (BTCUSD, 17/03/2018). Repara essa barra com a abertura e o fecho, em vez de recusar o histórico."""
+    r = r[(r["open"] > 0) & (r["close"] > 0)].copy()
+    for campo, limite in (("high", np.maximum), ("low", np.minimum)):
+        mau = ~(r[campo] > 0)
+        r[campo][mau] = limite(r["open"], r["close"])[mau]
     return Bars(simbolo, r["time"].astype(np.int64), *(r[k].astype(float) for k in ("open", "high", "low", "close", "tick_volume"))).check()
 
 

@@ -279,3 +279,10 @@ def test_o_palco_recomeca_quando_o_programa_reinicia():
     for i in range(5):
         p.emitir("x", i=i)
     assert [e["i"] for e in p.desde(3)["novos"]] == [3, 4] and len(p.desde(99)["novos"]) == 5
+
+
+def test_um_minimo_a_zero_nao_deita_fora_o_historico():
+    r = np.array([(k * 3600, 100.0, 101.0, 99.0, 100.5, 7) for k in range(5)], dtype=[("time", int), *((c, float) for c in ("open", "high", "low", "close")), ("tick_volume", int)])
+    r["low"][2] = r["close"][3] = 0  # um mínimo errado repara-se; sem fecho, a barra sai
+    b = mt5.para_barras("BTCUSD", r)
+    assert len(b) == 4 and b.low.tolist() == [99, 99, 100, 99] and b.ts.tolist() == [0, 3600, 7200, 14400]
