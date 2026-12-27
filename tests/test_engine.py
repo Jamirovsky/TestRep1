@@ -13,7 +13,7 @@ COST, BORROW = 0.0007, 0.00002
 
 def slow_engine(bars, sig, spec, cost, borrow, start):
     """One bar at a time, with nothing clever. Returns (equity, trades)."""
-    cash, equity, trades, held = 1.0, [], [], None
+    cash, equity, trades, held, began = 1.0, [], [], None, []
     stop, take = spec["stop"], spec["take_atr"]
     for t in range(len(bars)):
         o, h, l, c = bars.open[t], bars.high[t], bars.low[t], bars.close[t]
@@ -32,24 +32,32 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
             size, atr = sig.size[t - 1], sig.atr[t - 1]
             late = spec.get("exit_hour") is not None and any(
                 x % 86400 == spec["exit_hour"] * 3600 for x in range(int(bars.ts[t - 1]) + 3600, int(bars.ts[t]) + 1, 3600))
-            if not late and np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
+            room = np.inf  # to the far side of the range
+            if stop and stop["kind"] == "range":
+                room = sig.entry[t - 1] * (o - sig.far[int(sig.entry[t - 1])][t - 1])
+            day = bars.ts[t] // 86400
+            full = spec.get("daily_max") and sum(bars.ts[i] // 86400 == day for i in began) >= spec["daily_max"]
+            if not late and room > 0 and not full and np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
                 side, units, before = int(sig.entry[t - 1]), cash * size / o, cash
                 value = lambda p, days, side=side, units=units, before=before, size=size, o=o: (
                     before - before * size * cost + side * units * (p - o) - (before * size * borrow * days if side < 0 else 0))
-                held = {"i": t, "side": side, "units": units, "value": value, "atr": atr, "entry": o, "best": o}
+                held = {"i": t, "side": side, "units": units, "value": value, "atr": atr, "entry": o, "best": o, "risk": min(room, stop["atr"] * atr) if stop else None}
+                began.append(t)
         if held:
             side, atr, price = held["side"], held["atr"], None
             if stop:
                 anchor = held["best"] if stop["kind"] == "trail" else held["entry"]
-                level = anchor - side * stop["atr"] * atr
-                if spec.get("breakeven") and side * (held["best"] - held["entry"]) >= spec["breakeven"] * atr:
+                level = anchor - side * held["risk"]
+                safe = spec["breakeven"] * atr if spec.get("breakeven") else spec["breakeven_r"] * held["risk"] if spec.get("breakeven_r") else np.inf
+                if side * (held["best"] - held["entry"]) >= safe:
                     level = max(level, held["entry"]) if side > 0 else min(level, held["entry"])
                 if side > 0 and l <= level:
                     price = min(o, level)
                 if side < 0 and h >= level:
                     price = max(o, level)
-            if take and price is None:
-                target = held["entry"] + side * take * atr
+            goal = take * atr if take else spec["take_r"] * held["risk"] if spec.get("take_r") else None
+            if goal and price is None:
+                target = held["entry"] + side * goal
                 if side > 0 and h >= target:
                     price = max(o, target)
                 if side < 0 and l <= target:
@@ -107,6 +115,8 @@ def test_matches_slow_engine_on_hourly_bars(seed):
     bars = Bars("X", hours * 3600, raw.open, raw.high, raw.low, raw.close, raw.volume)
     ranges = [normalize({"mode": "both", "entry": [{"block": "hour_range", "params": {"start": 3, "hours": 5}}],
                          "stop": {"kind": kind, "atr": 2}, "breakeven": 1, "exit_hour": hour}) for kind in ("fixed", "trail") for hour in (0, 21)]
+    ranges.append(normalize({"mode": "both", "entry": ranges[0]["entry"], "stop": {"kind": "range", "atr": 5}, "take_r": 2, "breakeven_r": 1,
+                             "exit_hour": 21, "daily_max": 1}))
     clocked = [s for s in SPECS if s.get("exit_hour") is not None or s.get("breakeven")]
     assert len(clocked) > 20
     for spec in ranges + clocked:

@@ -632,12 +632,15 @@ const pages = {
     const stopHome = h("div", { class: "row" });
     const paintStop = () => stopHome.replaceChildren(
       field("Stop", h("select", { onchange: (e) => { spec.stop = e.target.value ? { kind: e.target.value, atr: spec.stop?.atr ?? 2 } : null; paintStop(); } },
-        options([["", "Nenhum"], ["fixed", "Distância fixa"], ["trail", "Móvel"]], spec.stop?.kind ?? ""))),
+        options([["", "Nenhum"], ["fixed", "Distância fixa"], ["trail", "Móvel"], ["range", "Outro lado do intervalo"]], spec.stop?.kind ?? ""))),
       spec.stop ? field("Distância", pick(vocabulary.stop_atr, spec.stop.atr, (v) => { spec.stop.atr = v; }, (v) => `${v.toLocaleString("pt-PT")} ATR`)) : "",
       field("Alvo", pick(vocabulary.take_atr, spec.take_atr, (v) => { spec.take_atr = v; }, maybe((v) => `${v.toLocaleString("pt-PT")} ATR`))),
       field("Limite de tempo", pick(vocabulary.max_hold, spec.max_hold, (v) => { spec.max_hold = v; }, maybe((v) => `${v} barras`))),
       field("Volatilidade a visar", pick(vocabulary.vol_target, spec.vol_target, (v) => { spec.vol_target = v; }, maybe((v) => `${Math.round(v * 100)}% ao ano`))),
       field("Fecha às", pick(vocabulary.exit_hour, spec.exit_hour ?? null, (v) => { spec.exit_hour = v; }, maybe((v) => `${v}h`))),
+      field("Operações por dia", pick(vocabulary.daily_max, spec.daily_max ?? null, (v) => { spec.daily_max = v; }, maybe((v) => `até ${v}`))),
+      spec.stop ? field("Alvo (vezes o risco)", pick(vocabulary.take_r, spec.take_r ?? null, (v) => { spec.take_r = v; }, maybe((v) => v.toLocaleString("pt-PT")))) : "",
+      spec.stop ? field("Stop na entrada após (vezes o risco)", pick(vocabulary.breakeven_r, spec.breakeven_r ?? null, (v) => { spec.breakeven_r = v; }, maybe((v) => v.toLocaleString("pt-PT")))) : "",
       spec.stop ? field("Stop na entrada após", pick(vocabulary.breakeven, spec.breakeven ?? null, (v) => { spec.breakeven = v; }, maybe((v) => `${v.toLocaleString("pt-PT")} ATR`))) : "");
     paintStop();
     return [h("h1", {}, from ? "Editar uma cópia" : "Construir uma estratégia"),

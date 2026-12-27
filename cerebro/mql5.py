@@ -265,9 +265,9 @@ bool B_open_range(const int s,const int i,const int bars)
    return(i-de>=bars && Passa(R[i].close,Extremo(s,de,de+bars-1),s));
   }
 
-bool B_hour_range(const int s,const int i,const int start,const int hours)
+double BordaHoras(const int lado,const int i,const int start,const int hours)
   {
-   if((int)(((long)R[i].time/3600)%24)<start+hours) return(false);
+   if((int)(((long)R[i].time/3600)%24)<start+hours) return(NADA);
    int de=-1,ate=-1;
    for(int k=i;k>=0 && Dia(k)==Dia(i);k--)
      {
@@ -276,7 +276,19 @@ bool B_hour_range(const int s,const int i,const int start,const int hours)
       if(ate<0) ate=k;
       de=k;
      }
-   return(de>=0 && Passa(R[i].close,Extremo(s,de,ate),s));
+   if(de<0) return(NADA);
+   return(Extremo(lado,de,ate));
+  }
+
+bool B_hour_range(const int s,const int i,const int start,const int hours)
+  { return(Passa(R[i].close,BordaHoras(s,i,start,hours),s)); }
+
+bool B_range_size(const int s,const int i,const int start,const int hours,const double least,const double most)
+  {
+   double topo=BordaHoras(1,i,start,hours),fundo=BordaHoras(-1,i,start,hours);
+   if(!Ha(topo) || !Ha(fundo)) return(false);
+   double tamanho=100*(topo-fundo)/fundo;
+   return(tamanho>=least && tamanho<=most);
   }
 
 // sessão de Nova Iorque (9h30 às 16h) num relógio de corretora 7 horas à frente
@@ -416,6 +428,26 @@ bool Sai(const int lado)
 // dias contados a partir da hora de fecho: muda quando o relógio passa por ela
 long Turno(const datetime t) { return(((long)t-HoraDeFecho*3600)/86400); }
 
+// distância do primeiro stop, para uma entrada a este preço decidida na barra i
+double Risco(const int lado,const double preco,const int i,const double atr)
+  {
+   double longe=__LONGE__;
+   return(Ha(longe) ? MathMin(StopATR*atr,lado*(preco-longe)) : StopATR*atr);
+  }
+
+int EntradasHoje(const datetime barra)
+  {
+   int n=0;
+   HistorySelect((datetime)((long)barra/86400*86400),TimeCurrent()+86400);
+   for(int k=HistoryDealsTotal()-1;k>=0;k--)
+     {
+      ulong d=HistoryDealGetTicket(k);
+      if(HistoryDealGetInteger(d,DEAL_MAGIC)==Magico && HistoryDealGetString(d,DEAL_SYMBOL)==_Symbol && HistoryDealGetInteger(d,DEAL_ENTRY)==DEAL_ENTRY_IN)
+         n++;
+     }
+   return(n);
+  }
+
 ulong MinhaPosicao()
   {
    for(int k=PositionsTotal()-1;k>=0;k--)
@@ -460,10 +492,14 @@ void Abre(const int lado,const double atr)
    if(SpreadMaximo>0 && SymbolInfoInteger(_Symbol,SYMBOL_SPREAD)>SpreadMaximo)
       return;
    double preco=SymbolInfoDouble(_Symbol,lado>0 ? SYMBOL_ASK : SYMBOL_BID);
-   double lotes=Tamanho(preco,StopATR*atr);
+   double risco=Risco(lado,preco,T-1,atr);
+   if(StopATR>0 && risco<=0)
+      return;
+   double lotes=Tamanho(preco,risco);
    if(lotes<=0)
       return;
-   double sl=(StopATR>0 ? Acerta(preco-lado*StopATR*atr) : 0),tp=(AlvoATR>0 ? Acerta(preco+lado*AlvoATR*atr) : 0);
+   double alvo=(AlvoR>0 ? AlvoR*risco : AlvoATR*atr);
+   double sl=(StopATR>0 ? Acerta(preco-lado*risco) : 0),tp=(alvo>0 ? Acerta(preco+lado*alvo) : 0);
    if(lado>0) ordem.Buy(lotes,_Symbol,0,sl,tp,ID_ESTRATEGIA);
    else       ordem.Sell(lotes,_Symbol,0,sl,tp,ID_ESTRATEGIA);
   }
@@ -492,13 +528,14 @@ void OnTick()
          bilhete=0;
         }
       else
-         if((StopMovel || EmpateATR>0) && StopATR>0 && passaram>0 && passaram<T)
+         if((StopMovel || EmpateATR>0 || EmpateR>0) && StopATR>0 && passaram>0 && passaram<T)
            {
             double entrada=PositionGetDouble(POSITION_PRICE_OPEN),atual=PositionGetDouble(POSITION_SL);
             double melhor=Extremo(lado,T-passaram,T-1);
             melhor=(lado>0 ? MathMax(melhor,entrada) : MathMin(melhor,entrada));
-            double medida=atr[T-1-passaram],novo=(StopMovel ? melhor : entrada)-lado*StopATR*medida;
-            if(EmpateATR>0 && lado*(melhor-entrada)>=EmpateATR*medida)
+            double medida=atr[T-1-passaram],risco=Risco(lado,entrada,T-1-passaram,medida),novo=(StopMovel ? melhor : entrada)-lado*risco;
+            double empate=(EmpateR>0 ? EmpateR*risco : EmpateATR*medida);
+            if(empate>0 && lado*(melhor-entrada)>=empate)
                novo=(lado>0 ? MathMax(novo,entrada) : MathMin(novo,entrada));
             novo=Acerta(novo);
             if(lado*(novo-atual)>_Point/2 && lado*(SymbolInfoDouble(_Symbol,lado>0 ? SYMBOL_BID : SYMBOL_ASK)-novo)<=0)
@@ -514,6 +551,8 @@ void OnTick()
       return;
    if(HoraDeFecho>=0 && Turno(barra)>Turno(R[T-1].time))
       return;                                   // a hora de fecho chegou antes de a ordem poder entrar
+   if(EntradasPorDia>0 && EntradasHoje(barra)>=EntradasPorDia)
+      return;
    bool compra=(__COMPRA__) && Entra(1) && !Sai(1);
    bool vende=(__VENDE__) && Entra(-1) && !Sai(-1);
    if(compra!=vende)
@@ -588,13 +627,20 @@ def gerar(spec: dict, simbolo: str, intervalo: str, por_ano: float, estado: str 
                  f"input int BarrasNoMaximo={spec['max_hold'] or 0}; // Fecha ao fim de tantas barras (0 = nunca)",
                  f"input int HoraDeFecho={spec.get('exit_hour', -1)}; // Fecha quando chega esta hora da corretora (-1 = nunca)",
                  f"input double EmpateATR={_num(float(spec.get('breakeven', 0)))}; // Passa o stop para a entrada após este ganho em ATR (0 = nunca)",
+                 f"input double AlvoR={_num(float(spec.get('take_r', 0)))}; // Alvo em múltiplos do risco (0 = usa o alvo em ATR)",
+                 f"input double EmpateR={_num(float(spec.get('breakeven_r', 0)))}; // Passa o stop para a entrada após este ganho, em múltiplos do risco (0 = nunca)",
+                 f"input int EntradasPorDia={spec.get('daily_max', 0)}; // Entradas por dia, no máximo (0 = sem limite)",
                  'input group "Risco"', "input double RiscoPct=0.5; // Risco por operação, em % do capital (com stop)",
                  "input double ExposicaoPct=100; // Valor da posição, em % do capital (sem stop)",
                  f"input double VolatilidadeVisada={_num(float(spec['vol_target'] or 0))}; // Reduz o tamanho em mercado agitado (0 = não)",
                  "input int SpreadMaximo=0; // Não abre com spread maior, em pontos (0 = sem limite)",
                  "input bool PermitirContaReal=false; // Fica em falso: só conta demo",
                  f"input long Magico={magico(spec)}; // Número que identifica as ordens deste EA"]
-    gestao = (GESTAO.replace("__ENTRA__", _condicao(spec, "entry", " && ", "false")).replace("__SAI__", _condicao(spec, "exit", " || ", "false"))
+    longe = "NADA"
+    if stop and stop["kind"] == "range":
+        k = next(k for k, c in enumerate(spec["entry"]) if c["block"] == "hour_range")
+        longe = f"BordaHoras(-lado,i,{_entrada('entry', k, 'start')},{_entrada('entry', k, 'hours')})"
+    gestao = (GESTAO.replace("__LONGE__", longe).replace("__ENTRA__", _condicao(spec, "entry", " && ", "false")).replace("__SAI__", _condicao(spec, "exit", " || ", "false"))
               .replace("__COMPRA__", "false" if spec["mode"] == "short" else "true").replace("__VENDE__", "false" if spec["mode"] == "long" else "true"))
     return "\n".join([
         "//+------------------------------------------------------------------+",
@@ -611,7 +657,7 @@ def otimizacao(spec: dict) -> str:
     for caminho, grelha in knobs(normalize(spec)):
         nome = _entrada(caminho[0], caminho[1], caminho[3]) if caminho[0] in ("entry", "exit") else {
             "stop": "StopATR", "take_atr": "AlvoATR", "max_hold": "BarrasNoMaximo", "vol_target": "VolatilidadeVisada",
-            "exit_hour": "HoraDeFecho", "breakeven": "EmpateATR"}[caminho[0]]
+            "exit_hour": "HoraDeFecho", "breakeven": "EmpateATR", "take_r": "AlvoR", "breakeven_r": "EmpateR", "daily_max": "EntradasPorDia"}[caminho[0]]
         v = look_up(spec, caminho)
         k = min(range(len(grelha)), key=lambda j: abs(grelha[j] - v))
         baixo, alto = grelha[max(k - 1, 0)], grelha[min(k + 1, len(grelha) - 1)]

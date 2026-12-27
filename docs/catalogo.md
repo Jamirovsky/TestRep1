@@ -32,8 +32,8 @@ Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem 
 
 - `mode`: long, short ou both. `entry`: 1 a 3 blocos, todos têm de concordar, e pelo menos um direcional.
 - `exit`: 0 a 2 blocos direcionais, lidos no sentido contrário; basta um. Sem blocos de saída, é preciso `max_hold` ou `exit_hour`.
-- `stop`: null, `fixed` ou `trail`, de 1.0 a 5.0 ATR. `take_atr`: 1.0 a 8.0. `max_hold`: 1 a 120 barras.
-- Opcionais, a omitir quando não se usam: `exit_hour` (0 a 23) fecha quando chega essa hora da corretora; `breakeven` (0.5 a 4.0 ATR) passa o stop para o preço de entrada depois desse ganho.
+- `stop`: null, `fixed`, `trail` ou `range`, de 1.0 a 5.0 ATR. O `range` fica no lado oposto do `hour_range` da entrada, que é obrigatório, e nunca mais longe do que esses ATR. `take_atr`: 1.0 a 8.0. `max_hold`: 1 a 120 barras.
+- Opcionais, a omitir quando não se usam: `exit_hour` (0 a 23) fecha quando chega essa hora da corretora; `breakeven` (0.5 a 4.0 ATR) passa o stop para o preço de entrada depois desse ganho; `take_r` (1.0 a 4.0) e `breakeven_r` (0.5 a 2.0) são o alvo e essa passagem em múltiplos da distância do stop, em vez de `take_atr` e `breakeven`; `daily_max` (1 a 3) limita as entradas por dia da corretora.
 
 | Bloco | Família | Parâmetros (entre o mínimo e o máximo) | Leitura na compra | Direcional |
 |---|---|---|---|---|
@@ -55,6 +55,7 @@ Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem 
 | `day_break` | rutura | days: [1, 2, 3, 5, 10] | o fecho rompe o máximo dos 3 dias anteriores | sim |
 | `open_range` | rutura | bars: [1, 2, 4, 8, 12] | o fecho rompe o máximo das primeiras 4 barras do dia | sim |
 | `hour_range` | rutura | start: 0 a 15, hours: [2, 3, 4, 5, 6, 8] | o fecho rompe o máximo feito entre as 08h e as 13h (hora da corretora) | sim |
+| `range_size` | volatilidade | start e hours como em `hour_range`, least: [0.0, 0.1, 0.2, 0.3, 0.5, 1.0], most: [0.3, 0.5, 1.0, 1.6, 2.5, 5.0] | o intervalo entre as 03h e as 08h mede de 0,3% a 1,6% do preço | não |
 | `noise_area` | rutura | days: [5, 10, 14, 20, 25], k: [0.75, 1.0, 1.25, 1.5] | na sessão de Nova Iorque (16h30 às 23h da corretora), o fecho está acima de 1,25 vezes o movimento normal a essa hora | sim |
 | `noise_over` | rutura | os mesmos | saída da anterior: o fecho volta para dentro da banda ou do VWAP da sessão | sim |
 | `stoch` | reversão | n: [5, 8, 14, 21], level: [10, 20, 30] | o Estocástico(14) está abaixo de 20 | sim |

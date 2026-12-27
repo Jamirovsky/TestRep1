@@ -19,7 +19,8 @@ JANELAS = 5  # trechos do walk-forward; o primeiro só serve de treino
 SIMULACOES = 1000
 
 NOMES = {"stop.atr": "Stop (ATR)", "take_atr": "Alvo (ATR)", "max_hold": "Barras no máximo", "vol_target": "Volatilidade visada",
-         "exit_hour": "Hora de fecho", "breakeven": "Stop na entrada após (ATR)"}
+         "exit_hour": "Hora de fecho", "breakeven": "Stop na entrada após (ATR)", "take_r": "Alvo (vezes o risco)",
+         "breakeven_r": "Stop na entrada após (vezes o risco)", "daily_max": "Operações por dia"}
 
 
 def rotulo(spec: dict, caminho: tuple) -> str:

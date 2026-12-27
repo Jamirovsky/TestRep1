@@ -22,7 +22,7 @@ import numpy as np
 from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
 from .luck import LuckLine
 from .memory import SHRINK, Memory, now
-from .strategy import (BLOCKS, BREAKEVEN, EXIT_BLOCKS, EXIT_HOUR, EXTRAS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
+from .strategy import (BLOCKS, EXIT_BLOCKS, EXTRAS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
                        VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
 from .words import STATUS, count, num, signed, whole
 
@@ -124,8 +124,12 @@ class Brain:
                 "stop": chance(0.5, self._stop), "take_atr": chance(0.25, lambda: self._pick(TAKE_ATR)),
                 "max_hold": chance(0.5, lambda: self._pick(MAX_HOLD)),
                 "vol_target": chance(0.4, lambda: self._pick(VOL_TARGET)),
-                "breakeven": chance(0.2, lambda: self._pick(BREAKEVEN))}
-        return spec if self.daily else {**spec, "exit_hour": chance(0.2, lambda: self._pick(EXIT_HOUR))}
+                }
+        return spec | {k: chance(0.15, lambda: self._pick(EXTRAS[k])) for k in self._extras()}
+
+    def _extras(self) -> list[str]:
+        """The optional fields that mean something here."""
+        return [k for k in EXTRAS if not self.daily or k not in ("exit_hour", "daily_max")]
 
     def _tune(self, spec: dict) -> dict:
         for _ in range(int(self.rng.integers(1, 4))):
@@ -153,10 +157,11 @@ class Brain:
         return {**spec, key: None if i is None else [c for k, c in enumerate(spec[key]) if k != i]}
 
     def _reshape(self, spec: dict) -> dict:
-        key = self._pick(["mode", "stop", "take_atr", "max_hold", "vol_target", "breakeven"] + ([] if self.daily else ["exit_hour"]))
+        key = self._pick(["mode", "stop", "take_atr", "max_hold", "vol_target", *self._extras()])
+        if key in EXTRAS:
+            return {**spec, key: self._pick(EXTRAS[key])}
         value = {"mode": lambda: self._pick(MODES), "stop": self._stop, "take_atr": lambda: self._pick(TAKE_ATR),
-                 "max_hold": lambda: self._pick(MAX_HOLD), "vol_target": lambda: self._pick(VOL_TARGET),
-                 "breakeven": lambda: self._pick(BREAKEVEN), "exit_hour": lambda: self._pick(EXIT_HOUR)}[key]()
+                 "max_hold": lambda: self._pick(MAX_HOLD), "vol_target": lambda: self._pick(VOL_TARGET)}[key]()
         return {**spec, key: value}
 
     def _cross(self, spec: dict, other: dict) -> dict:

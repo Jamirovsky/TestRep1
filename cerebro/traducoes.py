@@ -29,6 +29,9 @@ TRADUCOES = {  # id da ficha -> (estratégia, o que muda face ao original)
                         "Sai no fecho abaixo do mínimo de 5 barras, em vez de um stop nesse nível a meio da barra."),
     "EX-XT-SWING-DONCHIAN": (_s("long", [_c("donchian", n=100), _c("sma_side", n=200)], [_c("donchian", n=20)], ("fixed", 3.0)),
                              "O filtro de tendência é o preço acima da média de 200 barras, porque a ficha não diz qual era."),
+    "WEB-031": (_s("both", [_c("hour_range", start=3, hours=5), _c("range_size", start=3, hours=5, least=0.3, most=1.6)], [], ("range", 5.0))
+                | {"take_r": 2.5, "breakeven_r": 1.5, "exit_hour": 21, "daily_max": 1},
+                "Para ouro, em M15 ou H1. Entra no fecho da barra que rompe, e não com uma ordem à espera no limite. O stop não passa de 5 ATR, em vez de 0,6% do preço."),
     "WEB-001": (_s("both", [_c("noise_area", days=14, k=1.0)], [_c("noise_over", days=14, k=1.0)], None) | {"exit_hour": 23},
                 "Só faz sentido em M30, em índices americanos. Usa o capital uma vez, sem a alavancagem até 4 vezes da fonte."),
 }
