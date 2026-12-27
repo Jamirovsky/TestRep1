@@ -12,7 +12,7 @@ from dataclasses import asdict
 
 from tradebrain.data import iso
 from tradebrain.server import App, Handler, Worker, text
-from tradebrain.strategy import BLOCKS, EXTRAS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET, spec_id
+from tradebrain.strategy import EXTRAS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET, spec_id
 
 from . import mql5, mt5, pt
 from .motor import GRUPOS, PERMITIDO, Motor, estudo, nome_mercado
@@ -98,10 +98,11 @@ def mandar(of, job, q, corpo):
         m.set("focus", of.universe(corpo["foco"])["name"] if corpo["foco"] else None)
     if "gosto" in corpo:
         gosto = corpo["gosto"]
-        familias = {b.family for b in BLOCKS.values()}
+        blocos = pt.vocabulario()
+        familias = {b["familia"] for b in blocos}
         if not isinstance(gosto, dict) or not set(gosto) <= {"favour", "avoid"} or not all(isinstance(v, list) and set(v) <= familias for v in gosto.values()):
             raise ValueError("preferências desconhecidas")
-        if {b.family for b in BLOCKS.values() if b.directional} <= set(gosto.get("avoid", [])):
+        if {b["familia"] for b in blocos if b["direcional"]} <= set(gosto.get("avoid", [])):
             raise ValueError("assim não sobrava nada com que montar estratégias")
         m.set("taste", gosto)
     job.nudge()
@@ -196,8 +197,9 @@ def sugerir(of, job, q, corpo):
 
 
 def vocabulario(of, job, q, corpo):
-    return {"blocos": pt.vocabulario(), "modos": MODES, "stops": STOP_KINDS, "stop_atr": STOP_ATR, "alvo_atr": TAKE_ATR, "max_barras": MAX_HOLD,
-            "volatilidade": VOL_TARGET, "extras": EXTRAS, "max_entrada": MAX_ENTRY, "max_saida": MAX_EXIT, "familias": pt.FAMILIAS}
+    blocos = pt.vocabulario()
+    return {"blocos": blocos, "modos": MODES, "stops": STOP_KINDS, "stop_atr": STOP_ATR, "alvo_atr": TAKE_ATR, "max_barras": MAX_HOLD,
+            "volatilidade": VOL_TARGET, "extras": EXTRAS, "max_entrada": MAX_ENTRY, "max_saida": MAX_EXIT, "familias": {f: n for f, n in pt.FAMILIAS.items() if f in {b["familia"] for b in blocos}}}
 
 
 def ver_catalogo(of, job, q, corpo):

@@ -22,8 +22,8 @@ import numpy as np
 from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
 from .luck import LuckLine
 from .memory import SHRINK, Memory, now
-from .strategy import (BLOCKS, EXIT_BLOCKS, EXTRAS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
-                       VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
+from .strategy import (BLOCKS, EXIT_BLOCKS, EXTRAS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
+                       VOL_TARGET, SpecError, compares, design, families, meaningful, name, niche, normalize, spec_id)
 from .words import STATUS, count, num, signed, whole
 
 EXPLORE = 0.3  # share of block choices made with no regard to past results
@@ -51,6 +51,9 @@ CLASSICS = [normalize({**_plain, **s}) for s in [
     {"mode": "both", "entry": [_when("macd", fast=12, slow=26, signal=9)],
      "exit": [_when("macd", fast=12, slow=26, signal=9)]},
     {"entry": [_when("roc", n=250, pct=0)], "exit": [_when("roc", n=250, pct=0)], "vol_target": 0.15},
+    {"entry": [_when("strongest", n=120, pct=35)], "exit": [_when("strongest", n=120, pct=50)]},
+    {"entry": [_when("strongest", n=250, pct=35), _when("roc", n=250, pct=0)], "exit": [_when("strongest", n=250, pct=50), _when("roc", n=250, pct=0)]},
+    {"entry": [_when("laggard", n=5, pct=20), _when("sma_side", n=200)], "exit": [_when("laggard", n=5, pct=50)], "max_hold": 5},
 ]]
 
 # The same for bars shorter than a day.
@@ -80,6 +83,7 @@ class Brain:
         self.children: Counter = Counter()
         self.settings_tried: Counter = Counter()  # per design
         self.kind_tried: Counter = Counter()  # per niche
+        self.alone = len(lab.dev) < 2  # never compare symbols: there is no other, or the workspace does not want it
         self.daily = (memory.universe(universe) or {}).get("interval") == "1d"
         self.taste: dict = memory.setting("taste") or {}
 
@@ -94,8 +98,8 @@ class Brain:
             if role == "entry":  # the owner's wishes
                 favour, avoid = self.taste.get("favour", []), self.taste.get("avoid", [])
                 odds *= [0 if BLOCKS[k].family in avoid else 3 if BLOCKS[k].family in favour else 1 for k in keys]
-            if self.daily:
-                odds *= [k not in INTRADAY for k in keys]
+            fit = meaningful(self.daily, self.alone)
+            odds *= [k in fit for k in keys]
             self.weights[role] = dict(zip(keys, odds / odds.sum()))
         self.ops = self.memory.op_record(self.universe)
 
@@ -168,6 +172,8 @@ class Brain:
         return {**other, "mode": spec["mode"], "entry": spec["entry"]}
 
     def _welcome(self, spec: dict) -> bool:
+        if self.alone and compares(spec):
+            return False
         if self.focus:
             return True  # asked for by name, which outranks a general wish
         avoid = self.taste.get("avoid", [])

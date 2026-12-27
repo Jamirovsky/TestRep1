@@ -15,11 +15,11 @@ import numpy as np
 
 from . import data
 from .brain import Brain
-from .data import Bars, DataError, iso
+from .data import Bars, DataError, introduce, iso
 from .evaluate import WARMUP, Lab, Track, luck_adjusted
 from .luck import LuckLine
 from .memory import Memory
-from .strategy import BLOCKS, describe, normalize
+from .strategy import BLOCKS, SpecError, compares, describe, normalize
 
 HOLDOUT_SHARE = 0.25
 MIN_BARS = 600
@@ -33,6 +33,7 @@ class Workspace:
     _labs: dict = {}
     _lock = threading.Lock()
     luck_processes: int | None = None  # None: as many as the computer can spare; 0: no extra processes
+    comparing = True  # may a strategy compare the symbols of a market with each other?
 
     def __init__(self, home: str | Path | None = None):
         self.home = Path(home or os.environ.get("TRADEBRAIN_HOME") or "workspace").resolve()
@@ -136,17 +137,23 @@ class Workspace:
             return self._labs[key][1]
 
     def brain(self, name: str, seed: int | None = None) -> Brain:
-        return Brain(self.memory, self.lab(name), name, seed, self.luck(name))
+        brain = Brain(self.memory, self.lab(name), name, seed, self.luck(name))
+        brain.alone |= not self.comparing
+        return brain
 
     def luck(self, name: str) -> LuckLine:
-        return LuckLine(self.memory, self.home, name, self.luck_processes)
+        return LuckLine(self.memory, self.home, name, self.luck_processes, self.comparing)
 
     # -- strategies
 
     def add_strategy(self, universe: str, spec: dict) -> dict:
         """Remember a hand-made strategy and score it on development data."""
-        spec = normalize(spec)
-        score = self.lab(universe).dev_score(spec)
+        spec, lab = normalize(spec), self.lab(universe)
+        if compares(spec) and not self.comparing:
+            raise SpecError("aqui cada estratégia negoceia um símbolo sozinho, e esta compara símbolos entre si")
+        if compares(spec) and len(lab.dev) < 2:
+            raise SpecError(f"o mercado {universe!r} só tem um símbolo, e esta estratégia compara símbolos entre si")
+        score = lab.dev_score(spec)
         sid = self.memory.record(spec, universe, score, "user", False)
         return self.memory.strategy(sid, universe)
 
@@ -196,7 +203,7 @@ class Workspace:
                     "bars": 0, "equity": p["capital"], "return": 0.0, "market_return": 0.0, "max_drawdown": 0.0, "confidence": None,
                     "curve": None, "trades": [], "positions": []}
             stop = p["stop_ts"] or 1 << 62
-            bars = [b.head(int(np.searchsorted(b.ts, stop, "right"))) for b in lab.full] if p["stop_ts"] else lab.full
+            bars = introduce([b.head(int(np.searchsorted(b.ts, stop, "right"))) for b in lab.full]) if p["stop_ts"] else lab.full
             starts = [int(np.searchsorted(b.ts, p["start_ts"], "right")) for b in bars]
             if any(s < len(b) for b, s in zip(bars, starts)):
                 track = lab.track(spec, bars, starts)

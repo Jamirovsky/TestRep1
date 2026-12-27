@@ -34,6 +34,7 @@ p { margin: 0 0 12px; max-width: 68ch; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trades td { white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+main:focus-visible { outline: none; } /* focused by us when the page changes, never by Tab */
 
 header { background: var(--surface); border-bottom: 1px solid var(--border); }
 .bar { max-width: 1120px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; min-height: 56px; }
@@ -178,6 +179,7 @@ const h = (tag, attrs, ...kids) => {   // options must exist before a select can
 const s = (tag, attrs, ...kids) => fill(document.createElementNS(SVG, tag), attrs, kids);
 const digits = (x, d) => x.toLocaleString("pt-PT", { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (x, d = 1) => (x === null || x === undefined ? "–" : digits(x * 100, d) + "%");
+const sure = (x) => (x > 0.99 ? "mais de 99%" : pct(Math.floor(x * 100 + 1e-9) / 100, 0));
 const signed = (x, d = 1) => (x > 0 ? "+" : "") + pct(x, d);
 const dec = (x) => (x === null || x === undefined ? "–" : digits(x, 2));
 const count = (n, one, many = one + "s") => `${digits(n, 0)} ${n === 1 ? one : many}`;
@@ -388,7 +390,7 @@ const DOING = { idle: "A acordar", off: "Em pausa", thinking: "A decidir o que f
   settle: "A terminar um mercado", explore: "À procura de um mercado novo", rest: "A descansar", error: "Algo correu mal" };
 const DID = { ...DOING, update: "Preços novos", "paper-review": "Conta fictícia revista", "paper-open": "Conta fictícia aberta", research: "Estratégias inventadas", luck: "Sorte medida",
   exam: "Exame feito", settle: "Mercado terminado", explore: "Mercado novo", rest: "Descanso", error: "Erro" };
-const KIND = { trend: "tendência", momentum: "momento", breakout: "rutura", reversion: "reversão", volatility: "volatilidade", volume: "volume", short: "vendas", long: "compras" };
+const KIND = { trend: "tendência", momentum: "momento", breakout: "rutura", reversion: "reversão", volatility: "volatilidade", volume: "volume", relative: "comparação", short: "vendas", long: "compras" };
 const MAY = [["update_data", "Ir buscar preços novos", "Ao Yahoo e à Binance, para os mercados que já tem"], ["add_markets", "Juntar mercados", "Quando já estudou tudo o que tem"], ["open_paper", "Abrir e fechar contas fictícias", "Nunca com dinheiro a sério"]];
 const clock = (at) => new Date(at).toLocaleString("pt-PT", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -560,7 +562,7 @@ const pages = {
       researchPanel(),
       h("section", { class: "panel" }, h("div", { class: "head", style: "margin-bottom:12px" }, h("h2", { style: "margin:0" }, "Estratégias guardadas"), field("Estado", filter)),
         rows.length ? table(["Estratégia", "Estado", num("Pontuação"), num("Sharpe nos selados"), num("Confiança")],
-          rows.map((c) => [h("a", { href: "#/strategy/" + c.id }, c.name), status(c.status), dec(c.score), c.holdout ? dec(c.holdout.sharpe) : "–", c.confidence === null ? "–" : pct(c.confidence, 0)])) :
+          rows.map((c) => [h("a", { href: "#/strategy/" + c.id }, c.name), status(c.status), dec(c.score), c.holdout ? dec(c.holdout.sharpe) : "–", c.confidence === null ? "–" : sure(c.confidence)])) :
           h("p", { class: "muted" }, list.length ? "Nenhuma com este estado." : "Ainda nada. Começa uma pesquisa aqui em cima, ou constrói tu uma estratégia."),
         rows.length > 0 && h("details", {}, h("summary", {}, "O que querem dizer estas colunas"),
           h("p", { style: "margin-top:8px" }, "Pontuação: vantagem média em cinco períodos do histórico de desenvolvimento, com desconto por ser irregular ou complicada. Ir atrás de um mercado que sobe não vale nada."),
@@ -691,7 +693,7 @@ const pages = {
             h("button", { onclick: act(async () => { await api(`/api/paper/${p.id}/stop`, {}); render(); }) }, "Fechar conta"))),
         h("div", { class: "facts", style: "margin:12px 0" }, h("span", {}, "Vale ", h("b", {}, dec(p.equity))), h("span", {}, "Retorno ", h("b", {}, signed(p.return))),
           h("span", {}, "Comprar e manter ", h("b", {}, signed(p.market_return))), h("span", {}, "Maior queda ", h("b", {}, pct(p.max_drawdown))),
-          p.confidence !== null && h("span", { title: "Até que ponto só estes preços novos apontam para uma vantagem real" }, "Confiança ", h("b", {}, pct(p.confidence, 0)))),
+          p.confidence !== null && h("span", { title: "Até que ponto só estes preços novos apontam para uma vantagem real" }, "Confiança ", h("b", {}, sure(p.confidence)))),
         p.curve && p.curve.dates.length > 1 && growthChart(p.curve.dates, pair(p.curve.strategy, p.curve.market)),
         p.positions.length > 0 && [h("h2", { style: "margin-top:20px" }, "Posições e próximas ordens"), table(["Símbolo", "Data", num("Último preço"), "Posição", num("Parte do capital"), "Na próxima abertura"],
           p.positions.map((x) => [x.symbol, x.as_of.replace("T", " "), dec(x.last_price), { long: "Comprado", short: "Vendido", flat: "Fora" }[x.holding], pct(x.exposure, 0), ORDER[x.next_open]]))],

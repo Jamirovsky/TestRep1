@@ -14,10 +14,10 @@ from statistics import NormalDist
 import numpy as np
 
 from . import backtest
-from .data import Bars, bars_per_year, iso
+from .data import Bars, bars_per_year, introduce, iso
 from .strategy import (BLOCKS, EXTRAS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
                        spec_id)
-from .words import count, num
+from .words import count, num, sure
 
 WARMUP = 252  # bars before the first trade, so slow indicators are ready
 FOLDS = 5
@@ -132,13 +132,12 @@ class Lab:
 
     def __init__(self, bars: list[Bars], holdout_start: int, cost_bps: float, borrow_annual: float,
                  costs: dict[str, dict] | None = None):
-        self.full = bars
+        self.full = introduce(bars)
         self.holdout_start = holdout_start
         self.cost = cost_bps / 1e4
         self.borrow_annual = borrow_annual
         self.costs = costs or {}  # symbol -> what this broker charges for it, where that is known
         self.per_year = float(np.median([bars_per_year(b.ts) for b in bars]))
-        self._spreads: dict[int, tuple[np.ndarray, np.ndarray]] = {}  # by bars, which live as long as the lab
         self._measured: dict[str, tuple[float, np.ndarray]] = {}
         self.latest: tuple[str, Track] | None = None  # the last strategy measured, for whoever is watching
         self.dev = []
@@ -148,6 +147,7 @@ class Lab:
                 self.dev.append(b.head(cut))
         if not self.dev:
             raise SpecError(f"histórico insuficiente: um símbolo precisa de mais de {WARMUP + 50} barras antes dos dados selados")
+        introduce(self.dev)
         self.dev_bars = len(np.unique(np.concatenate([b.ts[WARMUP:] for b in self.dev])))
 
     # -- running
@@ -164,13 +164,15 @@ class Lab:
 
     def _spread(self, b: Bars, day: list[float]) -> tuple[np.ndarray, np.ndarray]:
         """(at the open, on average inside) for each bar, from the spread in basis points of each quarter hour of the day."""
-        if id(b) not in self._spreads:
+        key = ("spread", *day)
+        known = b.cache.get(key)  # kept with the bars, because some are only cut out for a moment
+        if known is None:
             quarter = b.ts // 900 % 96
             covered = int(np.clip(np.median(np.diff(b.ts)) // 900, 1, 96))
             rates = np.array(day) / 1e4
             inside = np.mean([np.roll(rates, -k) for k in range(covered)], axis=0)
-            self._spreads[id(b)] = rates[quarter], inside[quarter]
-        return self._spreads[id(b)]
+            known = b.cache[key] = rates[quarter], inside[quarter]
+        return known
 
     def track(self, spec: dict, bars: list[Bars], starts: list[int], cost_multiple: float = 1.0) -> Track:
         results, series = {}, {}
@@ -275,9 +277,9 @@ def verdict(trades: int, raw: float, looks: int, where: str = "aos dados selados
         gate("Operações suficientes em dados selados", trades >= MIN_HOLDOUT_TRADES,
              f"{count(trades, 'operação fechada', 'operações fechadas')}, precisa de {MIN_HOLDOUT_TRADES}"),
         gate("Vantagem em dados nunca vistos", raw >= PROMISING_CONFIDENCE,
-             f"{raw:.0%} de confiança, precisa de {PROMISING_CONFIDENCE:.0%}"),
+             f"{sure(raw)} de confiança, precisa de {PROMISING_CONFIDENCE:.0%}"),
         gate("Não se explica pela sorte", adjusted >= VALIDATED_CONFIDENCE,
-             f"{adjusted:.0%} de confiança depois de {count(looks, 'consulta', 'consultas')} {where}, "
+             f"{sure(adjusted)} de confiança depois de {count(looks, 'consulta', 'consultas')} {where}, "
              f"precisa de {VALIDATED_CONFIDENCE:.0%}"),
     ]
     if not (gates[0]["passed"] and gates[1]["passed"] and adjusted >= EVEN_ODDS):

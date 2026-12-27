@@ -64,4 +64,4 @@ def vocabulario() -> list[dict]:
     """Os blocos, para o construtor de estratégias."""
     return [{"chave": b.key, "rotulo": b.label, "familia": b.family, "familia_pt": FAMILIAS[b.family], "parametros": b.params,
              "direcional": b.directional, "exemplo": b.text(1, **{k: g[len(g) // 2] for k, g in b.params.items()})}
-            for b in BLOCKS.values()]
+            for b in BLOCKS.values() if not b.compares]

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from tradebrain.evaluate import knobs, look_up
-from tradebrain.strategy import BLOCKS, MAX_HOLD, normalize, spec_id
+from tradebrain.strategy import BLOCKS, MAX_HOLD, compares, normalize, spec_id
 
 from . import pt
 
@@ -642,6 +642,8 @@ def ficheiro(spec: dict, simbolo: str, intervalo: str) -> str:
 def gerar(spec: dict, simbolo: str, intervalo: str, por_ano: float, estado: str = "idea") -> str:
     """O código completo do EA."""
     spec = normalize(spec)
+    if compares(spec):
+        raise ValueError("esta estratégia compara símbolos entre si, e um EA negoceia só um")
     sid = spec_id(spec)
     linhas = [f"//| {r['rotulo']}: {r['texto']}" for r in pt.descrever(spec)]
     entradas = [f'input group "Regras"']

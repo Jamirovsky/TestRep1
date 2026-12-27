@@ -5,7 +5,7 @@ import pytest
 
 from tradebrain import backtest
 from tradebrain.brain import CLASSICS, Brain
-from tradebrain.data import Bars, synthetic
+from tradebrain.data import Bars, introduce, synthetic
 from tradebrain.strategy import BLOCKS, Signals, normalize, signals
 
 COST, BORROW = 0.0007, 0.00002
@@ -28,7 +28,7 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
                 cash = held["value"](o, t - held["i"]) - held["units"] * o * cost
                 trades.append((held["i"], t, side, o))
                 held = None
-        if held is None and t >= max(start, 1) and sig.entry[t - 1]:
+        if held is None and t >= max(start, 1) and sig.entry[t - 1] and cash > backtest.RUIN:
             size, atr = sig.size[t - 1], sig.atr[t - 1]
             late = spec.get("exit_hour") is not None and any(
                 x % 86400 == spec["exit_hour"] * 3600 for x in range(int(bars.ts[t - 1]) + 3600, int(bars.ts[t]) + 1, 3600))
@@ -68,7 +68,11 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
                 held = None
             else:
                 held["best"] = max(held["best"], h) if side > 0 else min(held["best"], l)
-        equity.append(held["value"](c, t - held["i"] + 1) if held else cash)
+        worth = held["value"](c, t - held["i"] + 1) if held else cash
+        if worth <= backtest.RUIN:  # a short can lose everything, and that is for good
+            trades += [(held["i"], t, held["side"], c)] if held else []
+            return np.array(equity + [backtest.RUIN] * (len(bars) - len(equity))), trades
+        equity.append(worth)
     return np.array(equity), trades
 
 
@@ -91,7 +95,8 @@ SPECS = random_specs(180, 3)
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_matches_slow_engine(seed):
-    bars, traded, reasons = synthetic("X", seed, n=700), 0, set()
+    bars = introduce([synthetic(s, seed + 10 * i, n=700) for i, s in enumerate("XYZ")])[0]  # with others to compare it to
+    traded, reasons = 0, set()
     for spec in SPECS:
         sig = signals(spec, bars, 365.25)
         for start in (1, 400):
@@ -104,7 +109,7 @@ def test_matches_slow_engine(seed):
             traded += len(closed)
             reasons |= {t.reason for t in fast.trades}
     assert traded > 2000
-    assert reasons == {"signal", "time", "stop", "target", "open"}
+    assert reasons - {"ruin"} == {"signal", "time", "stop", "target", "open"}
 
 
 @pytest.mark.parametrize("seed", [1, 2])
@@ -130,10 +135,12 @@ def test_matches_slow_engine_on_hourly_bars(seed):
 
 
 def test_never_sees_the_future():
-    """Cutting off later bars must not change any earlier decision or result."""
-    full = synthetic("X", 5, n=800)
+    """Cutting off later bars, of every symbol, must not change any earlier decision or result."""
+    group = introduce([synthetic("X", 5, n=800), synthetic("Y", 6, n=700), synthetic("Z", 7, n=800)])  # one starts late
+    full = group[0]
+    assert sum(any(BLOCKS[c["block"]].compares for c in s["entry"]) and signals(s, full, 365.25).entry.any() for s in SPECS) > 10
     for cut in (500, 651):
-        short = full.head(cut)
+        short = introduce([b.head(int(np.searchsorted(b.ts, full.ts[cut]))) for b in group])[0]
         for spec in SPECS:
             a, b = signals(spec, full, 365.25), signals(spec, short, 365.25)
             for field in ("entry", "exit_long", "exit_short", "size", "atr"):

@@ -10,7 +10,7 @@ import pytest
 from cerebro import mql5
 from tradebrain.brain import CLASSICS, CLASSICS_INTRADAY
 from tradebrain.data import Bars, synthetic
-from tradebrain.strategy import BLOCKS
+from tradebrain.strategy import BLOCKS, compares
 
 CASCA = r"""
 #include <vector>
@@ -45,7 +45,7 @@ def intradiario(n=2600):
 @pytest.mark.skipif(not shutil.which("g++"), reason="precisa de um compilador de C++")
 def test_os_sinais_do_ea_sao_os_do_backtest(tmp_path):
     b = intradiario()
-    casos = [(k, s, combo) for k, bloco in BLOCKS.items() for s in (1, -1)
+    casos = [(k, s, combo) for k, bloco in BLOCKS.items() if not bloco.compares for s in (1, -1)
              for combo in ([{p: g[j % len(g)] for p, g in bloco.params.items()} for j in (0, 1, 3)])]
     onde = list(range(0, 400, 9)) + list(range(400, len(b), 23))
     linhas = "\n".join(f"for(int i : onde) putchar(B_{k}({s},i,{','.join(str(v) for v in c.values())})?'1':'0'); putchar('\\n');" for k, s, c in casos)
@@ -65,7 +65,8 @@ def test_os_sinais_do_ea_sao_os_do_backtest(tmp_path):
 
 
 def test_o_ea_traz_as_regras_e_recusa_conta_real():
-    for spec in CLASSICS + CLASSICS_INTRADAY:
+    sozinhas = [s for s in CLASSICS + CLASSICS_INTRADAY if not compares(s)]
+    for spec in sozinhas:
         codigo = mql5.gerar(spec, "XAUUSD", "1h", 6000)
         assert "__" not in codigo and codigo.count("{") == codigo.count("}") and codigo.count("(") == codigo.count(")")
         assert "input bool PermitirContaReal=false" in codigo and "ACCOUNT_TRADE_MODE_REAL && !PermitirContaReal" in codigo
@@ -73,4 +74,8 @@ def test_o_ea_traz_as_regras_e_recusa_conta_real():
             for c in spec[papel]:
                 assert f"B_{c['block']}(s,i," in codigo
         assert "||Y" in mql5.otimizacao(spec)
+    for spec in CLASSICS:
+        if spec not in sozinhas:  # um EA não vê os outros símbolos
+            with pytest.raises(ValueError, match="compara símbolos"):
+                mql5.gerar(spec, "XAUUSD", "1h", 6000)
     assert mql5.ficheiro(CLASSICS[0], "EURUSD.r", "4h").endswith("_EURUSDr_H4")

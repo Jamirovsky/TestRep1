@@ -15,7 +15,9 @@ from tradebrain.backtest import Trade
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError
 from tradebrain.evaluate import neighbours
-from tradebrain.strategy import BLOCKS, spec_id
+from tradebrain.luck import explore
+from tradebrain.memory import Memory
+from tradebrain.strategy import BLOCKS, SpecError, compares, spec_id
 
 
 @pytest.fixture
@@ -266,6 +268,25 @@ def test_catalogo_aguenta_entradas_estragadas(of):
     assert [e["id"] for e in entradas] == ["A", "B"] and entradas[0]["mercados"] == ["XAUUSD"] and entradas[1]["erro"]
     mercado_inventado(of, barras=6000)
     assert spec_id(CLASSICS[2]) in {spec_id(s) for s in of.brain("demo-H1").seeds}
+
+
+def test_aqui_nunca_se_comparam_simbolos(of, monkeypatch):
+    """Cada estratégia acaba num EA, que negoceia um símbolo e não vê os outros. A sorte joga com as mesmas regras."""
+    u = mercado_inventado(of, barras=3000)
+    of.memory.set("taste", {"favour": ["relative"]})
+    of.brain("demo-H1", 1).research(generations=2, batch=40, exams=0)
+    assert of.memory.ideas("demo-H1") == 80 and not any(compares(s) for s in of.memory.specs("demo-H1").values())
+    pedidos = []
+    monkeypatch.setattr("tradebrain.luck.explore", lambda *a: pedidos.append(a) or (a[2], a[3], 0.1))
+    of.luck("demo-H1").catch_up(40)
+    explore(*pedidos[0])
+    copia = Memory(of.home / "luck" / "demo-H1-0.db")
+    assert copia.ideas("demo-H1") == 40 and not any(compares(s) for s in copia.specs("demo-H1").values())
+    copia.close()
+    comparar = next(s for s in CLASSICS if compares(s))
+    with pytest.raises(SpecError, match="um símbolo sozinho"):
+        of.add_strategy(u["name"], comparar)
+    assert "relative" not in {b["familia"] for b in pt.vocabulario()} and len(pt.vocabulario()) == len(BLOCKS) - 3
 
 
 def test_tudo_tem_nome_em_portugues():

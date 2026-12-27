@@ -7,6 +7,7 @@ from tradebrain.autopilot import Autopilot, briefing, study
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError, synthetic
 from tradebrain.luck import Line, LuckLine
+from tradebrain.strategy import BLOCKS, EXIT_BLOCKS, INTRADAY
 
 
 @pytest.fixture
@@ -65,6 +66,41 @@ def test_it_stops_when_nothing_new_comes_to_mind(market, monkeypatch):
     monkeypatch.setattr("tradebrain.brain.MAX_SETTINGS", 0)  # every design counts as worn out
     monkeypatch.setattr("tradebrain.brain.CLASSICS", [])
     assert [a.kind for a in drive(market)] == ["research", "settle", "rest"]
+
+
+def test_new_building_blocks_reopen_a_finished_market(ws, small, monkeypatch):
+    """Once, for a fair try, and within the market's limit of ideas."""
+    monkeypatch.setattr(ap, "IDEAS_PER_BAR", 1)
+    monkeypatch.setattr(ap, "STALE_SHARE", 2.0)  # tired of everything it has had a fair go at
+    for name, symbols in (("group", 3), ("lone", 1)):
+        ws.create(name, [synthetic(f"S{i}", i, n=900) for i in range(symbols)], "synthetic", "1d")
+    new = ["strongest", "laggard", "breadth"]
+    known = dict(BLOCKS)
+    try:
+        with monkeypatch.context() as earlier:  # a version that did not know them
+            for block in new:
+                del BLOCKS[block]
+            earlier.setattr("tradebrain.brain.EXIT_BLOCKS", [k for k in EXIT_BLOCKS if k not in new])
+            earlier.setattr("tradebrain.brain.CLASSICS", CLASSICS[:8])
+            drive(ws)
+    finally:  # back in the same order, which the search depends on
+        BLOCKS.clear()
+        BLOCKS.update(known)
+    before = {n: ws.memory.ideas(n) for n in ("group", "lone")}
+    first = Autopilot(ws).decide()
+    assert (first.kind, first.universe) == ("research", "group") and "blocos novos (Mais forte do grupo, Atrasado do grupo e Maioria do grupo)" in first.why
+    assert "research" in [a.kind for a in drive(ws)] and drive(ws)[0].kind == "rest"
+    assert before["group"] + 60 <= ws.memory.ideas("group") <= study(ws, ws.universe("group")).limit
+    assert ws.memory.ideas("lone") == before["lone"]  # nobody to compare it with
+    assert set(new) <= set(ws.memory.first_used("group")) - set(ws.memory.first_used("lone"))
+
+
+def test_blocks_that_mean_nothing_here_are_not_waited_for(ws, small, monkeypatch):
+    monkeypatch.setattr(ap, "IDEAS_PER_BAR", 1)
+    ws.create("days", [synthetic(f"S{i}", i, n=900) for i in range(3)], "synthetic", "1d")
+    ws.brain("days", 1).research(generations=10, batch=40, exams=0)
+    s = study(ws, ws.universe("days"))
+    assert s.ideas == 400 < s.limit and s.untried == [] and not set(INTRADAY) & set(ws.memory.first_used("days"))
 
 
 def test_a_whole_life_with_a_real_market(ws, small, monkeypatch):
@@ -130,7 +166,7 @@ def test_it_speaks_up_when_something_matters(market, small, monkeypatch):
     row, holds = market.paper_report()[0], lambda order: [{"symbol": "S0", "next_open": order}, {"symbol": "S1", "next_open": "wait"}]
     review = ap.Action("paper-review", "", "sim", {"paper": row["id"], "last": 1})
     for change, words in (({"positions": holds("hold")}, None), ({"positions": holds("sell short")}, "vai vender a descoberto S0 na próxima abertura"),
-                          ({"positions": [], "bars": 90, "confidence": 0.99}, "99% de confiança"),
+                          ({"positions": [], "bars": 90, "confidence": 0.9993}, "mais de 99% de confiança"),
                           ({"positions": holds("buy"), "bars": 90, "max_drawdown": -0.9}, "deixei de a seguir")):
         before = len(news(market))
         monkeypatch.setattr(type(market), "paper_report", lambda self, row={**row, **change}: [row])
@@ -192,7 +228,7 @@ def test_understands_english(market, said, intent):
     ("lessons", ["o que aprendeste?", "o que funciona melhor"]),
     ("best", ["Melhores estratégias", "mostra-me as melhores estrategias", "qual é a melhor?"]),
     ("paper", ["Contas fictícias", "como estão as minhas contas?", "como fecho as contas?", "quais são as próximas ordens", "quando fechas as contas?"]),
-    ("favour", ["foca-te no momentum", "prefiro ruturas", "só compras", "quero mais reversões"]),
+    ("favour", ["foca-te no momentum", "favorece a comparação", "prefiro rotação", "prefiro ruturas", "só compras", "quero mais reversões"]),
     ("avoid", ["evita vendas", "sem vendas a descoberto", "não quero mais ruturas", "para de tentar ruturas", "evita vendas porque são arriscadas"]),
     ("wish_clear", ["esquece as minhas preferências"]), ("focus", ["foca-te no sim", "trabalha para o sim"]),
     ("pack", ["estuda cripto", "adiciona ouro", "junta as matérias-primas"]), ("add", ["adiciona-me a TSLA", "podes adicionar NVDA e AMD"]),

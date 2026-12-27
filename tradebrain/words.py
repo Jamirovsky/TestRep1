@@ -6,7 +6,7 @@ What is stored, and what Claude is told, keeps the English names used in the cod
 from __future__ import annotations
 
 FAMILIES = {"trend": "tendência", "momentum": "momento", "breakout": "rutura", "reversion": "reversão",
-            "volatility": "volatilidade", "volume": "volume", "pattern": "padrão", "session": "horário"}
+            "volatility": "volatilidade", "volume": "volume", "pattern": "padrão", "session": "horário", "relative": "comparação"}
 MODES = {"long": "Compra", "short": "Venda", "both": "Compra e venda"}
 STATUS = {"validated": "validada", "promising": "promissora", "idea": "ideia", "failed": "falhou", "rejected": "rejeitada"}
 ORDERS = {"buy": "comprar", "sell short": "vender a descoberto", "exit": "fechar"}
@@ -28,6 +28,11 @@ def signed(x: float, places: int = 2) -> str:
 
 def pct(x: float, places: int = 0) -> str:
     return f"{x:.{places}%}".replace(".", ",")
+
+
+def sure(x: float) -> str:
+    """Confidence, rounded down and never 100%: no test of the past can promise that."""
+    return "mais de 99%" if x > 0.99 else f"{int(x * 100 + 1e-9)}%"
 
 
 def change(x: float) -> str:

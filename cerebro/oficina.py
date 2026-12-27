@@ -74,6 +74,7 @@ def velas(b: Bars, ops: list, de: int, ate: int) -> dict:
 
 class Oficina(Workspace):
     palco: Palco | None = None  # comum a todas as threads
+    comparing = False  # um EA negoceia um símbolo e não vê os outros
 
     def __init__(self, home=None):
         super().__init__(home)
@@ -88,7 +89,7 @@ class Oficina(Workspace):
 
     def brain(self, name: str, seed: int | None = None) -> Cerebro:
         c = Cerebro(self.memory, self.lab(name), name, seed, self.luck(name))
-        c.palco = self.palco
+        c.palco, c.alone = self.palco, True
         diario = self.memory.universe(name)["interval"] == "1d"
         c.seeds = [s for s in catalogo.sementes(self.catalogo()) if not (diario and _so_intradiaria(s))]
         return c

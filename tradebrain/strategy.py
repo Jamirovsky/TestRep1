@@ -60,6 +60,7 @@ class Block:
     test: Callable[..., np.ndarray]  # (bars, side, **params) -> bool array
     text: Callable[..., str]  # (side, **params) -> plain words
     directional: bool = True  # has a bullish and a bearish reading
+    compares: bool = False  # reads the other symbols of the market too
 
 
 def _above(a, b, side):
@@ -105,6 +106,12 @@ def _range_size(bars: Bars, side: int, start: int, hours: int, least: float, mos
     top, bottom = (ind(bars, "hour_range", start, hours, s) for s in (1, -1))
     size = 100 * (top - bottom) / bottom
     return (size >= least) & (size <= most)
+
+
+def _among(bars: Bars, n: int, pct: int, best: bool) -> np.ndarray:
+    """Is the symbol among the best (or worst) `pct`% of its market by return over n bars? At least one always is."""
+    better, worse, known = ind(bars, "place", n)
+    return (better if best else worse) < np.maximum(np.floor(known * pct / 100), 1)  # false where nothing is known
 
 
 BLOCKS: dict[str, Block] = {b.key: b for b in [
@@ -190,6 +197,15 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("vwap", "trend", "Preço vs VWAP do dia", {"k": [0.0, 0.5, 1.0, 2.0]},
           lambda b, s, k: s * (b.close - ind(b, "vwap")) > k * ind(b, "atr", ATR_N),
           lambda s, k: f"o fecho está {f'mais de {short(k)} ATR ' if k else ''}{_word(s, 'acima', 'abaixo')} do VWAP do dia"),
+    Block("strongest", "relative", "Mais forte do grupo", {"n": [20, 60, 120, 250], "pct": [20, 35, 50]},
+          lambda b, s, n, pct: _among(b, n, pct, s > 0),
+          lambda s, n, pct: f"está entre os {pct}% {_word(s, 'mais fortes', 'mais fracos')} do mercado em {n} barras", compares=True),
+    Block("laggard", "relative", "Atrasado do grupo", {"n": [2, 3, 5, 10, 20], "pct": [20, 35, 50]},
+          lambda b, s, n, pct: _among(b, n, pct, s < 0),
+          lambda s, n, pct: f"está entre os {pct}% que mais {_word(s, 'ficaram para trás', 'se adiantaram')} no mercado em {n} barras", compares=True),
+    Block("breadth", "relative", "Maioria do grupo", {"n": [20, 50, 100, 200], "pct": [50, 65, 80]},
+          lambda b, s, n, pct: ind(b, "breadth", n) > pct / 100 if s > 0 else ind(b, "breadth", n) < 1 - pct / 100,
+          lambda s, n, pct: f"mais de {pct}% dos símbolos do mercado estão {_word(s, 'acima', 'abaixo')} da sua média de {n} barras", compares=True),
 ]}
 
 INTRADAY = ("session", "open_range", "hour_range", "utc_range", "range_size", "noise_area", "noise_over", "vwap")  # blocks that mean nothing on daily bars
@@ -296,6 +312,16 @@ def design(spec: dict) -> str:
 
 def name(spec: dict) -> str:
     return f"{MODE_WORDS[spec['mode']]} · {' + '.join(FAMILY_WORDS[f] for f in families(spec))} · {spec_id(spec)[:4]}"
+
+
+def compares(spec: dict) -> bool:
+    """Does it need other symbols to compare with?"""
+    return any(BLOCKS[c["block"]].compares for role in ("entry", "exit") for c in spec[role])
+
+
+def meaningful(daily: bool, alone: bool) -> list[str]:
+    """The building blocks that can say anything about a market, given its bars and whether its symbols may be compared."""
+    return [k for k, b in BLOCKS.items() if not (daily and k in INTRADAY) and not (alone and b.compares)]
 
 
 def complexity(spec: dict) -> int:

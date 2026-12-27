@@ -453,7 +453,8 @@ class Hands:
                 "rules": "A setting may be any number between the smallest and largest shown. Conditions in entry must all be true; any one in "
                          "exit closes the trade. Examples are worded for going long; a short uses the mirror image. In an exit, a block fires "
                          "when it points against the trade. The entry needs at least one directional block, and the strategy needs an exit "
-                         "condition or max_hold. One bar is one day unless overview says otherwise."}
+                         "condition or max_hold. Blocks of the relative family compare a symbol with the others of its market, so "
+                         "they need a market with more than one. One bar is one day unless overview says otherwise."}
 
     def test_strategy(self, market: str, mode: Literal["long", "short", "both"], entry: list[dict], exit: list[dict] = [],
                       stop: dict | None = None, take_atr: float | None = None, max_hold: int | None = None,

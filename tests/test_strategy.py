@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from tradebrain.brain import CLASSICS
-from tradebrain.data import Bars, synthetic
+from tradebrain.data import Bars, introduce, synthetic
 from tradebrain.evaluate import neighbours
 from tradebrain.indicators import ind
 from tradebrain.strategy import BLOCKS, SpecError, describe, normalize, spec_id
@@ -69,6 +69,35 @@ def test_neighbours_are_one_step_away():
 
 def test_classics_are_distinct():
     assert len({spec_id(s) for s in CLASSICS}) == len(CLASSICS)
+
+
+def drifting(symbol, daily, days=range(300)):
+    close = 100 * (1 + daily) ** np.arange(len(days))
+    return Bars(symbol, np.array(days) * 86400, close, close * 1.001, close * 0.999, close, np.ones(len(days)))
+
+
+def test_symbols_are_compared_with_their_own_market():
+    group = introduce([drifting(s, d) for s, d in (("A", 0.003), ("B", 0.002), ("C", -0.001), ("D", -0.002))])
+    fires = lambda block, side, **params: "".join(b.symbol for b in group if BLOCKS[block].test(b, side, **params)[-1])
+    assert fires("strongest", 1, n=60, pct=20) == "A" and fires("strongest", -1, n=60, pct=20) == "D"  # one at least
+    assert fires("strongest", 1, n=60, pct=50) == "AB" and fires("laggard", 1, n=5, pct=50) == "CD"
+    assert fires("laggard", -1, n=5, pct=35) == "A"
+    assert fires("breadth", 1, n=20, pct=50) == fires("breadth", -1, n=20, pct=50) == ""  # two up and two down is no majority
+    group[2].close[-1] = 1000.0
+    for b in group:
+        b.cache.clear()
+    assert fires("breadth", 1, n=20, pct=65) == "ABCD" and fires("strongest", 1, n=60, pct=20) == "C"
+
+
+def test_comparing_needs_company_and_uses_what_was_known():
+    alone = introduce([drifting("A", 0.001)])[0]
+    for block, params in (("strongest", {"n": 20, "pct": 50}), ("laggard", {"n": 5, "pct": 50}), ("breadth", {"n": 20, "pct": 50})):
+        assert not BLOCKS[block].test(alone, 1, **params).any() and not BLOCKS[block].test(alone, -1, **params).any()
+    early, late = introduce([drifting("A", 0.001), drifting("B", 0.002, range(200, 500))])
+    leads = BLOCKS["strongest"].test(early, -1, n=20, pct=50)
+    assert not leads[:220].any() and leads[220:].all()  # nobody to compare with until B has its own 20 bars
+    gappy, steady = introduce([drifting("A", 0.001, range(0, 300, 3)), drifting("B", 0.002)])
+    assert BLOCKS["strongest"].test(steady, 1, n=20, pct=50)[100:].any()  # days on which A did not trade use its last close
 
 
 def test_optional_fields_leave_older_strategies_alone():

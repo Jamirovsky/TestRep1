@@ -21,7 +21,8 @@ import numpy as np
 
 from .data import FETCHERS, DataError, iso
 from .luck import WORN_OUT
-from .words import STATUS, change, count, listed, num, orders, pct, whole
+from .strategy import BLOCKS, meaningful
+from .words import STATUS, change, count, listed, num, orders, pct, sure, whole
 from .workspace import Workspace
 
 STEP_IDEAS = 200  # ideas per step, so it can be interrupted every few seconds
@@ -75,6 +76,7 @@ class Study:
     bars_to_next_look: int
     stage: str  # studying | choosing | done
     note: str
+    untried: list[str]  # building blocks it has learned since it last studied this market
 
 
 def link(card: dict) -> dict:
@@ -86,7 +88,11 @@ def study(ws: Workspace, u: dict) -> Study:
     memory, name, lab = ws.memory, u["name"], ws.lab(u["name"])
     ideas, limit = memory.ideas(name), max(MIN_IDEAS, lab.dev_bars * IDEAS_PER_BAR)
     kept, window = memory.recent_keepers(name, STALE_WINDOW)
-    stale = (ideas >= MIN_IDEAS and kept < STALE_SHARE * window) or memory.setting(f"exhausted:{name}") == ideas
+    # New building blocks reopen a market that was studied out, for as long as they deserve but never past its limit.
+    used, avoid = memory.first_used(name), (memory.setting("taste") or {}).get("avoid", [])
+    untried = [BLOCKS[k].label for k in meaningful(u["interval"] == "1d", len(lab.dev) < 2) if k not in used and BLOCKS[k].family not in avoid]
+    fair_try = not untried and ideas - max(used.values(), default=0) >= min(STALE_WINDOW, MIN_IDEAS)
+    stale = (ideas >= MIN_IDEAS and fair_try and kept < STALE_SHARE * window) or memory.setting(f"exhausted:{name}") == [ideas, len(BLOCKS)]
     looks = memory.looks(name)
     created = datetime.fromisoformat(u["created_at"].replace("Z", "+00:00")).timestamp()
     fresh = max(int(np.sum(b.ts > created)) for b in lab.full)
@@ -107,7 +113,7 @@ def study(ws: Workspace, u: dict) -> Study:
     # Luck that has had fewer tries is no fair comparison, unless it is already ahead.
     fair = line and (line.ideas >= ideas or (best is not None and best <= line.best))
     return Study(name, u["source"] == "synthetic", ideas, limit, best, line.best if fair else None,
-                 line.ideas if line else 0, looks, allowance, waiting, stage, note)
+                 line.ideas if line else 0, looks, allowance, waiting, stage, note, untried if ideas >= MIN_IDEAS else [])
 
 
 class Autopilot:
@@ -164,6 +170,9 @@ class Autopilot:
         open_studies.sort(key=lambda s: (s.universe != focus, s.synthetic, s.stage != "choosing", -s.ideas / s.limit, s.universe))
         for s in open_studies:
             if s.stage == "studying":
+                if s.untried:
+                    return Action("research", f"Aprendi a usar blocos novos ({listed(s.untried)}) e ainda não os experimentei em {s.universe}.",
+                                  s.universe, {"left": s.limit - s.ideas})
                 return Action("research", f"Ainda vale a pena estudar {s.universe}: {s.note}.", s.universe, {"left": s.limit - s.ideas})
             best = self.ws.brain(s.universe).candidate()
             if best is None:
@@ -234,7 +243,7 @@ class Autopilot:
             self.memory.say("news", f"Com dinheiro fictício, {row['name']} vai {listed(orders(row['positions']))} na próxima abertura.", about)
         if (row["confidence"] or 0) >= PAPER_PROVEN and not self.memory.setting(f"proven:{row['id']}"):
             self.memory.set(f"proven:{row['id']}", True)
-            text = f"{known}. São {pct(row['confidence'])} de confiança, em preços que não existiam quando foi inventada."
+            text = f"{known}. São {sure(row['confidence'])} de confiança, em preços que não existiam quando foi inventada."
             self.memory.write_journal(text, a.universe)
             self.memory.say("news", text, about)
             return text
@@ -253,7 +262,7 @@ class Autopilot:
         s = self.ws.brain(a.universe).research(generations=wanted // batch, batch=batch, exams=0, journal=False,
                                                should_stop=self.should_stop, on_progress=self.on_progress)
         if s["state"] == "finished" and s["trials"] <= WORN_OUT * wanted:  # hardly anything new comes to mind
-            self.memory.set(f"exhausted:{a.universe}", before + s["trials"])
+            self.memory.set(f"exhausted:{a.universe}", [before + s["trials"], len(BLOCKS)])
         best = "nada que valha a pena guardar, por enquanto" if s["best_after"] is None else f"a melhor pontua {num(s['best_after'])}"
         return f"{count(before + s['trials'], 'ideia tentada', 'ideias tentadas')} ao todo; {best}."
 

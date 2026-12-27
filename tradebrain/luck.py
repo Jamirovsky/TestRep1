@@ -55,7 +55,7 @@ def coin_flip(bars: list[Bars], seed: int) -> list[Bars]:
 
 
 def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int, float]:
-    """Study one coin-flip copy for `ideas` more ideas. Returns (world, ideas so far, best score)."""
+    """Study one coin-flip copy for `ideas` more ideas. Returns (world, new ideas it could think of, best score)."""
     from .brain import Brain  # brain.py imports this module
 
     name, root = universe["name"], Path(home)
@@ -73,11 +73,12 @@ def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int
                                                             "borrow_annual", "holdout_start")}, source="coin-flip")
         done = memory.ideas(name)
         brain = Brain(memory, _open_labs[key], name, seed=world * 1_000_003 + done)
+        brain.alone |= not universe.get("comparing", True)  # luck gets the same building blocks as the real search
         while ideas > 0:
             batch = min(ideas, 40)
             brain.research(generations=1, batch=batch, exams=0)
             ideas -= batch
-        return world, memory.ideas(name), memory.best(name)
+        return world, memory.ideas(name) - done, memory.best(name)
     finally:
         memory.close()
 
@@ -94,8 +95,8 @@ class Line:
 class LuckLine:
     """The luck line of one universe, extended only when a decision needs it."""
 
-    def __init__(self, memory: Memory, home: Path, universe: str, processes: int | None = None):
-        self.memory, self.home, self.universe = memory, home, universe
+    def __init__(self, memory: Memory, home: Path, universe: str, processes: int | None = None, comparing: bool = True):
+        self.memory, self.home, self.universe, self.comparing = memory, home, universe, comparing
         self.processes = min(WORLDS, max(1, (os.cpu_count() or 2) - 1)) if processes is None else processes
 
     def line(self) -> Line | None:
@@ -111,18 +112,17 @@ class LuckLine:
         if min(done.values()) >= target:
             return self.line()
         universe, home = self.memory.universe(self.universe), str(self.home)
-        universe = json.loads(json.dumps(universe))  # plain data for the worker processes
+        universe = json.loads(json.dumps(universe | {"comparing": self.comparing}))  # plain data for the worker processes
 
         def rounds(run):
             while behind := [w for w in done if done[w] < target]:
                 if should_stop():
                     return None
                 asked = {w: min(CHUNK, target - done[w]) for w in behind}
-                for world, ideas, best in run([(home, universe, w, n) for w, n in asked.items()]):
+                for world, new, best in run([(home, universe, w, n) for w, n in asked.items()]):
                     # A copy that can hardly think of anything new is finished: more tries would not change its best.
-                    worn_out = ideas - done[world] <= WORN_OUT * asked[world]
-                    done[world] = ideas = target if worn_out else ideas
-                    self.memory.set_luck(self.universe, world, ideas, best)
+                    done[world] = target if new <= WORN_OUT * asked[world] else done[world] + new
+                    self.memory.set_luck(self.universe, world, done[world], best)
                 on_progress({"stage": "luck", "done": sum(min(d, target) for d in done.values()), "of": target * WORLDS})
             return self.line()
 

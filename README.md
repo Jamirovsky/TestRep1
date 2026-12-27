@@ -94,9 +94,14 @@ mercado, procurar um mercado novo, descansar. Todos os mercados passam pelo mesm
 que a sorte sozinha conseguiria ali, examina as melhores ideias, e depois deixa-o em paz até haver preços
 novos. Três botões no Início controlam o que pode fazer sem perguntar.
 
-**Inventar.** Uma estratégia é uma pequena receita feita de 26 blocos (tendência, momento, rutura,
-reversão, volatilidade, volume, padrões, horário), mais saídas, stops, alvos e tamanho das posições. O cérebro começa por
-ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
+**Inventar.** Uma estratégia é uma pequena receita feita de 31 blocos (tendência, momento, rutura,
+reversão, volatilidade, volume, padrões, horário, comparação), mais saídas, stops, alvos e tamanho das posições.
+O cérebro começa por ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
+
+Os blocos de comparação olham para o mercado inteiro: compram o símbolo mais forte do grupo, ou o que ficou
+para trás, ou só negoceiam quando a maioria acompanha. Precisam de um mercado com pelo menos dois símbolos.
+Quando o cérebro aprende blocos novos, volta uma vez aos mercados que já tinha dado por estudados, sem
+passar do limite de ideias de cada um.
 
 **Não andar às voltas.** Guarda a melhor estratégia *de cada tipo*, e:
 
@@ -140,34 +145,45 @@ Por isso:
 
 ## O julgamento funciona?
 
-Medido a 22 de dezembro de 2026:
+Medido a 27 de dezembro de 2026. Primeiro em mercados inventados, onde se sabe a resposta certa, com 400
+ideias em cada:
 
-| Dados | Mercados | Ideias testadas | Consultas aos selados | Validadas | Promissoras |
-|---|---|---|---|---|---|
-| Inventados, puro ruído (nada para encontrar) | 12 | 4800 | 5 | 0 | 1 |
-| Inventados, com uma vantagem escondida | 6 | 2400 | 18 | 13 | 5 |
-| Reais, escolhidos e estudados pelo piloto automático | 6 | 15 908 | 3 | 0 | 1 |
+| O que lá está | Mercados | Consultas aos selados | Validadas | Promissoras |
+|---|---|---|---|---|
+| Puro ruído, nada para encontrar | 12 | 2 | 0 | 1 |
+| Uma tendência escondida em cada símbolo | 12 | 33 | 23 | 9 |
+| Um líder que vai mudando, tapado por um movimento comum a todos | 12 | 11 | 5 | 2 |
 
-Encontra uma vantagem quando ela existe e não valida ruído, embora o ruído ainda possa chegar a
-"promissora" de vez em quando.
+Não valida ruído, embora o ruído ainda possa chegar a "promissora" de vez em quando. Encontra bem uma
+tendência. A troca de líder é mais difícil: só em quatro dos doze mercados houve alguma validada. Sem os blocos
+de comparação, nos mesmos doze, nenhuma ideia chegava sequer a merecer um exame. Isso tem
+um preço, porque uma procura mais larga também dá mais hipóteses à sorte: nas tendências, a versão sem eles
+validava 26 estratégias e acertava nos doze mercados; esta valida 23, em nove.
 
-Os mercados reais são os seis a que o piloto automático recorre sozinho. Demorou cerca de 15 minutos numa
-máquina de 4 núcleos, e depois descansou:
+Tudo isto foi medido antes de entrarem os blocos de padrões e de horário. Repetido com os 31 blocos de hoje: em
+12 mercados de ruído, nada validado nem promissor; em 6 de tendência, 9 validadas, em 4 deles; em 9 de troca de
+líder, 11 validadas, em 6 deles. Os mercados reais, a seguir, não foram repetidos.
+
+Depois nos seis mercados reais a que o piloto automático recorre sozinho. A começar do zero, demorou cerca de
+28 minutos numa máquina de 4 núcleos, e depois descansou:
 
 | Mercado, barras diárias | Ideias | Melhor pontuação | Sorte pura | Consultas aos selados |
 |---|---|---|---|---|
-| Ações, obrigações e ouro dos EUA | 2200 | 0,75 | 0,78 | 0 |
-| Setores de ações dos EUA | 3200 | 0,64 | 0,75 | 0 |
-| Grandes criptomoedas | 2308 | 1,32 | 1,23 | 3 |
-| Fundos de ações por país | 3000 | 0,80 | 0,83 | 0 |
-| Fundos de moedas | 3000 | 0,55 | 0,82 | 0 |
-| Fundos de matérias-primas | 2200 | 0,51 | 0,91 | 0 |
+| Ações, obrigações e ouro dos EUA | 3895 | 0,81 | 0,90 | 0 |
+| Setores de ações dos EUA | 4200 | 0,74 | 0,86 | 0 |
+| Grandes criptomoedas | 2312 | 1,39 | 1,47 | 0 |
+| Fundos de ações por país | 3400 | 0,72 | 0,81 | 0 |
+| Fundos de moedas | 3489 | 0,63 | 0,77 | 0 |
+| Fundos de matérias-primas | 3441 | 0,83 | 1,05 | 0 |
 
-Em cinco dos seis, a melhor ideia não foi melhor do que a sorte, por isso os dados selados ficaram
-fechados. Em cripto, três ideias bateram a sorte: duas falharam em dados nunca vistos e uma saiu
-"promissora", com 75% de confiança. E mesmo isso é favorável demais. A primeira versão deste programa já
-tinha olhado 7 vezes para o mesmo período, o que uma pasta de trabalho nova não pode saber. Contando com
-essas, a confiança é de 38%.
+Em nenhum deles a melhor ideia foi melhor do que a sorte, por isso os dados selados ficaram fechados. Comparar
+símbolos não trouxe nada nestes mercados.
+
+No mesmo dia, a versão sem esses blocos abriu os dados selados quatro vezes. Em cripto, duas ideias falharam e
+uma ficou promissora. Nos setores dos EUA validou uma estratégia: comprar um setor em subida
+no dia em que fecha perto do mínimo, e sair em três dias. Em dados nunca vistos rendeu 3% ao ano, contra 15% de
+comprar e manter, com quedas muito menores. Bateu a sorte à tangente, 0,79 contra 0,77, e com a sorte medida na
+procura mais larga, 0,86, não teria chegado a exame. É para seguir com dinheiro fictício, não para confiar.
 
 Esta cautela tem razão de ser. A primeira versão não tinha teste da sorte, e gastou 14 consultas em ETF
 americanos e criptomoedas. As ideias que examinou pontuavam tipicamente 1,12 no desenvolvimento e 0,05 em
@@ -179,6 +195,8 @@ se aguentam, e uma ferramenta que dissesse o contrário é que seria de desconfi
 - Os testes no passado são estimativas. As ordens são executadas na abertura da barra seguinte, mais um
   custo fixo (0,03% por ordem no Yahoo, 0,12% na Binance; define o teu com `--cost-bps`). Na vida real pode
   ser pior.
+- O capital é dividido em partes iguais pelos símbolos do mercado. Uma estratégia que só tem um de seis
+  usa um sexto do dinheiro, e o resto fica parado.
 - As posições podem ter frações, o dinheiro parado não rende, e não há alavancagem.
 - Os símbolos que escolhes hoje são os que sobreviveram, o que favorece qualquer teste no passado.
 - Os dados selados protegem da sorte, não de os mercados mudarem. Segue uma estratégia com dinheiro
