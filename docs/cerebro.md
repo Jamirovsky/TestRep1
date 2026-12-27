@@ -78,6 +78,7 @@ O EA recusa contas reais enquanto não mudares `PermitirContaReal`.
 | `cerebro/motor.py` | decide o passo seguinte e executa-o |
 | `cerebro/oficina.py` | mercados, fichas, gráficos, matriz de pares e timeframes |
 | `cerebro/otimizar.py` | grelha, walk-forward e Monte Carlo |
+| `cerebro/leitor.py` | lê do teu terminal num processo que o Windows impede de abrir programas |
 | `cerebro/ticks.py` | refaz as operações com ticks reais |
 | `cerebro/mt5.py` | dados, custos e testador do MT5 |
 | `cerebro/mql5.py` | gera o EA |

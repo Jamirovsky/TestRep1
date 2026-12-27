@@ -25,6 +25,7 @@ import numpy as np
 from tradebrain import data
 from tradebrain.data import Bars, DataError
 
+from .leitor import Leitor
 from .mql5 import PERIODOS, ficheiro, gerar
 
 MARCA = "cerebro.txt"
@@ -94,7 +95,10 @@ def pasta_atual() -> Path:
 def _abertos() -> list[tuple[int, str]]:
     """(processo, caminho) de cada terminal MT5 aberto neste computador."""
     comando = "Get-CimInstance Win32_Process -Filter \"Name='terminal64.exe'\" | ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }"
-    saida = subprocess.run(["powershell", "-NoProfile", "-Command", comando], capture_output=True, text=True, timeout=60).stdout
+    try:
+        saida = subprocess.run(["powershell", "-NoProfile", "-Command", comando], capture_output=True, text=True, timeout=60).stdout
+    except subprocess.TimeoutExpired:
+        raise DataError("o PC está tão ocupado que não consegui ver que terminais MT5 estão abertos; tento mais tarde") from None
     linhas = [x.strip().split("|", 1) for x in saida.splitlines() if "|" in x]
     return [(int(n), caminho) for n, caminho in linhas]
 
@@ -120,6 +124,8 @@ def _fechar(pasta: Path) -> None:
 def _modulo():
     if platform.system() != "Windows":
         raise DataError("o MetaTrader 5 só corre no Windows")
+    if _so_ler:
+        return Leitor()  # num processo que não consegue abrir o terminal do dono
     try:
         import MetaTrader5
     except ImportError:
@@ -130,14 +136,14 @@ def _modulo():
 @contextmanager
 def ligado():
     """O módulo MetaTrader5, ligado ao terminal do cérebro e a uma conta demo."""
-    mt5 = _modulo()
     with _trinco:
         pasta = pasta_atual()
-        if _so_ler and _meu_processo(pasta) is None:  # initialize() abriria o terminal
+        if _so_ler and _meu_processo(pasta) is None:
             raise DataError(f"o MT5 de {pasta} está fechado. Abre-o tu; o cérebro não o abre")
-        if not mt5.initialize(path=str(pasta / "terminal64.exe"), timeout=120_000, **({} if _so_ler else {"portable": True})):
-            raise DataError(f"o MT5 não respondeu ({mt5.last_error()[1]}). Confirma que {pasta / 'terminal64.exe'} está aberto, com sessão na conta demo")
+        mt5 = _modulo()
         try:
+            if not mt5.initialize(path=str(pasta / "terminal64.exe"), timeout=120_000, **({} if _so_ler else {"portable": True})):
+                raise DataError(f"o MT5 não respondeu ({mt5.last_error()[1]}). Confirma que {pasta / 'terminal64.exe'} está aberto, com sessão na conta demo")
             conta = mt5.account_info()
             if conta is None:
                 raise DataError("este MT5 não tem sessão iniciada. Entra com a tua conta demo da Capital Point")
