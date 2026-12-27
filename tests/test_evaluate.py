@@ -78,3 +78,13 @@ def test_buy_and_hold_benchmark_is_the_price_change():
 
 def test_confidence_is_never_called_certain():
     assert [sure(x) for x in (0.9993, 0.99, 0.9496, 0.57, 0.0)] == ["mais de 99%", "99%", "94%", "57%", "0%"]
+
+
+def test_spread_belongs_to_its_own_bars():
+    """Bars cut short for a moment, as a stopped paper account does, must not leave their costs to the next ones."""
+    whole, day = synthetic("X", 1, n=900), [float(k % 7) for k in range(96)]
+    lab = Lab([whole], int(whole.ts[700]), 5, 0.01, {"X": {"fill_bps": 3.0, "other_bps": 1.0, "spread_day": day}})
+    for cut in range(400, 450):
+        cut_short = whole.head(cut)
+        at_open, inside = lab._spread(cut_short, day)
+        assert len(at_open) == len(inside) == cut and lab.run(normalize(CLASSICS[0]), cut_short).equity.shape == (cut,)

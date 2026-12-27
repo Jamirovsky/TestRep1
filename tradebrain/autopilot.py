@@ -21,7 +21,7 @@ import numpy as np
 
 from .data import FETCHERS, DataError, iso
 from .luck import WORN_OUT
-from .strategy import BLOCKS
+from .strategy import BLOCKS, meaningful
 from .words import STATUS, change, count, listed, num, orders, pct, sure, whole
 from .workspace import Workspace
 
@@ -90,7 +90,7 @@ def study(ws: Workspace, u: dict) -> Study:
     kept, window = memory.recent_keepers(name, STALE_WINDOW)
     # New building blocks reopen a market that was studied out, for as long as they deserve but never past its limit.
     used, avoid = memory.first_used(name), (memory.setting("taste") or {}).get("avoid", [])
-    untried = [b.label for k, b in BLOCKS.items() if k not in used and b.family not in avoid and not (b.compares and len(lab.dev) < 2)]
+    untried = [BLOCKS[k].label for k in meaningful(u["interval"] == "1d", len(lab.dev) < 2) if k not in used and BLOCKS[k].family not in avoid]
     fair_try = not untried and ideas - max(used.values(), default=0) >= min(STALE_WINDOW, MIN_IDEAS)
     stale = (ideas >= MIN_IDEAS and fair_try and kept < STALE_SHARE * window) or memory.setting(f"exhausted:{name}") == [ideas, len(BLOCKS)]
     looks = memory.looks(name)

@@ -1,5 +1,7 @@
 # TradeBrain
 
+> **Cérebro**: a plataforma visual por cima deste motor, ligada ao MetaTrader 5. Ver [docs/cerebro.md](docs/cerebro.md).
+
 Um cérebro de pesquisa de trading que trabalha sozinho. Escolhe mercados, inventa estratégias, testa-as
 com honestidade, segue as melhores com dinheiro fictício, lembra-se de tudo, e conta-te o que fez e
 porquê. Corre no teu computador, com uma aplicação no navegador e uma linha de comandos.
@@ -92,9 +94,9 @@ mercado, procurar um mercado novo, descansar. Todos os mercados passam pelo mesm
 que a sorte sozinha conseguiria ali, examina as melhores ideias, e depois deixa-o em paz até haver preços
 novos. Três botões no Início controlam o que pode fazer sem perguntar.
 
-**Inventar.** Uma estratégia é uma pequena receita feita de 17 blocos (tendência, momento, rutura,
-reversão, volatilidade, volume, comparação), mais saídas, stops, alvos e tamanho das posições. O cérebro
-começa por ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
+**Inventar.** Uma estratégia é uma pequena receita feita de 31 blocos (tendência, momento, rutura,
+reversão, volatilidade, volume, padrões, horário, comparação), mais saídas, stops, alvos e tamanho das posições.
+O cérebro começa por ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
 
 Os blocos de comparação olham para o mercado inteiro: compram o símbolo mais forte do grupo, ou o que ficou
 para trás, ou só negoceiam quando a maioria acompanha. Precisam de um mercado com pelo menos dois símbolos.
@@ -157,6 +159,10 @@ tendência. A troca de líder é mais difícil: só em quatro dos doze mercados 
 de comparação, nos mesmos doze, nenhuma ideia chegava sequer a merecer um exame. Isso tem
 um preço, porque uma procura mais larga também dá mais hipóteses à sorte: nas tendências, a versão sem eles
 validava 26 estratégias e acertava nos doze mercados; esta valida 23, em nove.
+
+Tudo isto foi medido antes de entrarem os blocos de padrões e de horário. Repetido com os 31 blocos de hoje: em
+12 mercados de ruído, nada validado nem promissor; em 6 de tendência, 9 validadas, em 4 deles; em 9 de troca de
+líder, 11 validadas, em 6 deles. Os mercados reais, a seguir, não foram repetidos.
 
 Depois nos seis mercados reais a que o piloto automático recorre sozinho. A começar do zero, demorou cerca de
 28 minutos numa máquina de 4 núcleos, e depois descansou:

@@ -64,7 +64,8 @@ def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int
         bars = [data.read_csv(root / "data" / name / f"{s}.csv", s) for s in universe["symbols"]]
         bars = [b.head(int(np.searchsorted(b.ts, universe["holdout_start"]))) for b in bars]
         flipped = coin_flip([b for b in bars if len(b) > 1], zlib.crc32(f"{name}/{world}".encode()))
-        _open_labs[key] = Lab(flipped, universe["holdout_start"], universe["cost_bps"], universe["borrow_annual"])
+        _open_labs[key] = Lab(flipped, universe["holdout_start"], universe["cost_bps"], universe["borrow_annual"],
+                              data.read_costs(root / "data" / name))
     memory = Memory(root / "luck" / f"{name}-{world}.db")
     try:
         if memory.universe(name) is None:
@@ -72,6 +73,7 @@ def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int
                                                             "borrow_annual", "holdout_start")}, source="coin-flip")
         done = memory.ideas(name)
         brain = Brain(memory, _open_labs[key], name, seed=world * 1_000_003 + done)
+        brain.alone |= not universe.get("comparing", True)  # luck gets the same building blocks as the real search
         while ideas > 0:
             batch = min(ideas, 40)
             brain.research(generations=1, batch=batch, exams=0)
@@ -93,8 +95,8 @@ class Line:
 class LuckLine:
     """The luck line of one universe, extended only when a decision needs it."""
 
-    def __init__(self, memory: Memory, home: Path, universe: str, processes: int | None = None):
-        self.memory, self.home, self.universe = memory, home, universe
+    def __init__(self, memory: Memory, home: Path, universe: str, processes: int | None = None, comparing: bool = True):
+        self.memory, self.home, self.universe, self.comparing = memory, home, universe, comparing
         self.processes = min(WORLDS, max(1, (os.cpu_count() or 2) - 1)) if processes is None else processes
 
     def line(self) -> Line | None:
@@ -110,7 +112,7 @@ class LuckLine:
         if min(done.values()) >= target:
             return self.line()
         universe, home = self.memory.universe(self.universe), str(self.home)
-        universe = json.loads(json.dumps(universe))  # plain data for the worker processes
+        universe = json.loads(json.dumps(universe | {"comparing": self.comparing}))  # plain data for the worker processes
 
         def rounds(run):
             while behind := [w for w in done if done[w] < target]:

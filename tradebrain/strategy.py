@@ -8,6 +8,12 @@ it, mutate it, store it, compare it, and explain it in plain words. No code is e
      "exit":  [{"block": "sma_side", "params": {"n": 20}}],   any one, read in the opposite direction
      "stop": {"kind": "trail", "atr": 3.0},               or null
      "take_atr": null, "max_hold": 40, "vol_target": 0.15}
+
+A few more fields are optional and left out when unused: "exit_hour" closes at the first bar that opens
+at or after that hour of the broker's day, and "breakeven" moves the stop to the entry price once the
+trade has gone that many ATR the right way. "take_r" and "breakeven_r" say the same in multiples of the
+distance to the stop, and "daily_max" limits the trades opened in one day of the broker. A stop of kind
+"range" sits at the far side of the entry's hourly range, but never further than its number of ATR.
 """
 
 from __future__ import annotations
@@ -25,11 +31,17 @@ from .indicators import ind
 from .words import FAMILIES as FAMILY_WORDS, MODES as MODE_WORDS, short
 
 MODES = ("long", "short", "both")
-STOP_KINDS = ("fixed", "trail")
+STOP_KINDS = ("fixed", "trail", "range")
 STOP_ATR = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
 TAKE_ATR = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
-MAX_HOLD = [2, 3, 5, 10, 20, 40, 80, 120]
+MAX_HOLD = [1, 2, 3, 5, 10, 20, 40, 80, 120]
 VOL_TARGET = [0.05, 0.10, 0.15, 0.20, 0.30]
+EXIT_HOUR = list(range(24))
+BREAKEVEN = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0]
+TAKE_R = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0]
+BREAKEVEN_R = [0.5, 1.0, 1.5, 2.0]
+DAILY_MAX = [1, 2, 3]
+EXTRAS = {"exit_hour": EXIT_HOUR, "breakeven": BREAKEVEN, "take_r": TAKE_R, "breakeven_r": BREAKEVEN_R, "daily_max": DAILY_MAX}  # absent unless used, so older strategies keep their ids
 MAX_ENTRY, MAX_EXIT = 3, 2
 ATR_N = 14
 VOL_N = 20
@@ -68,6 +80,34 @@ def _streak(bars: Bars, side: int, n: int) -> np.ndarray:
     return out
 
 
+def _engulf(bars: Bars, side: int, body: float) -> np.ndarray:
+    move = side * (bars.close - bars.open)
+    out = np.zeros(len(bars), dtype=bool)
+    out[1:] = (move[1:] > 0) & (move[:-1] < 0) & (move[1:] >= body * -move[:-1]) & (
+        side * bars.close[1:] >= side * bars.open[:-1])
+    return out
+
+
+def _session(bars: Bars, side: int, start: int, hours: int) -> np.ndarray:
+    return (bars.ts // 3600 % 24 - start) % 24 < hours
+
+
+def _noise_over(bars: Bars, side: int, days: int, k: float) -> np.ndarray:
+    """An exit for trades opened by noise_area. Side is the way price must have come back."""
+    band, vwap = ind(bars, "noise_band", days, k, -side), ind(bars, "us_vwap")
+    return side * bars.close > side * (np.maximum(band, vwap) if side < 0 else np.minimum(band, vwap))
+
+
+def _utc_break(bars: Bars, side: int, start: int, hours: int, within: int, margin: float) -> np.ndarray:
+    return side * (bars.close - ind(bars, "utc_range", start, hours, within, side)) > margin * ind(bars, "atr", ATR_N)
+
+
+def _range_size(bars: Bars, side: int, start: int, hours: int, least: float, most: float) -> np.ndarray:
+    top, bottom = (ind(bars, "hour_range", start, hours, s) for s in (1, -1))
+    size = 100 * (top - bottom) / bottom
+    return (size >= least) & (size <= most)
+
+
 def _among(bars: Bars, n: int, pct: int, best: bool) -> np.ndarray:
     """Is the symbol among the best (or worst) `pct`% of its market by return over n bars? At least one always is."""
     better, worse, known = ind(bars, "place", n)
@@ -99,9 +139,9 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("rsi", "reversion", "RSI extremo", {"n": [2, 3, 5, 14], "level": [5, 10, 20, 30, 40, 50]},
           lambda b, s, n, level: (ind(b, "rsi", n) < level) if s > 0 else (ind(b, "rsi", n) > 100 - level),
           lambda s, n, level: f"o RSI({n}) está {_word(s, f'abaixo de {short(level)}', f'acima de {short(100 - level)}')}"),
-    Block("stretch", "reversion", "Esticado face à média", {"n": [10, 20, 50], "k": [0.5, 1.0, 1.5, 2.0, 2.5]},
+    Block("stretch", "reversion", "Esticado face à média", {"n": [5, 10, 20, 50], "k": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]},
           lambda b, s, n, k: s * ind(b, "zscore", n) < -k,
-          lambda s, n, k: f"o fecho está {short(k)} desvios {_word(s, 'abaixo', 'acima')} da média de {n}"),
+          lambda s, n, k: f"o fecho está {f'{short(k)} desvios ' if k else ''}{_word(s, 'abaixo', 'acima')} da média de {n}"),
     Block("close_location", "reversion", "Fecho na ponta da barra", {"level": [0.1, 0.2, 0.3, 0.4]},
           lambda b, s, level: (ind(b, "close_location") < level) if s > 0 else (ind(b, "close_location") > 1 - level),
           lambda s, level: f"o fecho fica nos {level:.0%} {_word(s, 'inferiores', 'superiores')} da barra"),
@@ -116,6 +156,47 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("volume_surge", "volume", "Volume alto", {"n": [10, 20, 50], "x": [1.0, 1.25, 1.5, 2.0, 3.0]},
           lambda b, s, n, x: ind(b, "volume_ratio", n) > x,
           lambda s, n, x: f"o volume passa de {short(x)} vezes a média de {n} barras", directional=False),
+    Block("supertrend", "trend", "Supertrend", {"n": [7, 10, 14, 21], "k": [1.5, 2.0, 3.0, 4.0]},
+          lambda b, s, n, k: ind(b, "supertrend", n, k) == s,
+          lambda s, n, k: f"o Supertrend({n}; {short(k)}) aponta para {_word(s, 'cima', 'baixo')}"),
+    Block("day_break", "breakout", "Rutura de dias anteriores", {"days": [1, 2, 3, 5, 10]},
+          lambda b, s, days: _above(b.close, ind(b, "day_extreme", days, s), s),
+          lambda s, days: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} " + ("do dia anterior" if days == 1 else f"dos {days} dias anteriores")),
+    Block("open_range", "breakout", "Rutura da abertura", {"bars": [1, 2, 4, 8, 12]},
+          lambda b, s, bars: _above(b.close, ind(b, "open_range", bars, s), s),
+          lambda s, bars: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} " + ("da primeira barra do dia" if bars == 1 else f"das primeiras {bars} barras do dia")),
+    Block("hour_range", "breakout", "Rutura de um intervalo de horas", {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8]},
+          lambda b, s, start, hours: _above(b.close, ind(b, "hour_range", start, hours, s), s),
+          lambda s, start, hours: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h (hora da corretora)"),
+    Block("utc_range", "breakout", "Rutura de um intervalo em horas de Londres no inverno (UTC)",
+          {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8], "within": [2, 4, 6, 8, 12], "margin": [0.0, 0.05, 0.1, 0.25]}, _utc_break,
+          lambda s, start, hours, within, margin: f"nas {within} horas seguintes, o fecho rompe o {_word(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h UTC"
+          + (f", com {short(margin)} ATR de margem" if margin else "")),
+    Block("range_size", "volatility", "Tamanho do intervalo de horas",
+          {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8], "least": [0.0, 0.1, 0.2, 0.3, 0.5, 1.0], "most": [0.3, 0.5, 1.0, 1.6, 2.5, 5.0]}, _range_size,
+          lambda s, start, hours, least, most: f"o intervalo entre as {start:02d}h e as {start + hours:02d}h mede de {short(least)}% a {short(most)}% do preço",
+          directional=False),
+    Block("noise_area", "breakout", "Fora do ruído de Nova Iorque", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]},
+          lambda b, s, days, k: _above(b.close, ind(b, "noise_band", days, k, s), s),
+          lambda s, days, k: f"na sessão de Nova Iorque, o fecho está {_word(s, 'acima', 'abaixo')} de {short(k)} vezes o movimento normal a essa hora (média de {days} sessões)"),
+    Block("noise_over", "breakout", "De volta ao ruído de Nova Iorque", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]}, _noise_over,
+          lambda s, days, k: f"na sessão de Nova Iorque, o fecho volta para {_word(s, 'cima', 'baixo')} do VWAP da sessão ou da banda de ruído ({short(k)} vezes, {days} sessões)"),
+    Block("stoch", "reversion", "Estocástico extremo", {"n": [5, 8, 14, 21], "level": [10, 20, 30]},
+          lambda b, s, n, level: (ind(b, "stoch", n) < level) if s > 0 else (ind(b, "stoch", n) > 100 - level),
+          lambda s, n, level: f"o Estocástico({n}) está {_word(s, f'abaixo de {short(level)}', f'acima de {short(100 - level)}')}"),
+    Block("engulf", "pattern", "Barra envolvente", {"body": [1.0, 1.25, 1.5, 2.0]}, _engulf,
+          lambda s, body: f"uma barra de {_word(s, 'subida', 'descida')} envolve a anterior (corpo {short(body)} vezes maior)"),
+    Block("squeeze", "volatility", "Bandas apertadas", {"n": [20, 50], "pct": [10, 20, 35, 50]},
+          lambda b, s, n, pct: ind(b, "width_rank", n, 100) <= pct / 100,
+          lambda s, n, pct: f"as bandas de {n} barras estão entre as {pct}% mais estreitas das últimas 100", directional=False),
+    Block("session", "session", "Horário", {"start": list(range(24)), "hours": [1, 2, 3, 4, 6, 8, 10, 12]}, _session,
+          lambda s, start, hours: f"a barra abriu entre as {start:02d}h e as {(start + hours) % 24:02d}h (hora da corretora)", directional=False),
+    Block("weekday", "session", "Dia da semana", {"day": [0, 1, 2, 3, 4]},
+          lambda b, s, day: (b.ts // 86400 + 3) % 7 == day,
+          lambda s, day: f"é {('segunda', 'terça', 'quarta', 'quinta', 'sexta')[day]}-feira", directional=False),
+    Block("vwap", "trend", "Preço vs VWAP do dia", {"k": [0.0, 0.5, 1.0, 2.0]},
+          lambda b, s, k: s * (b.close - ind(b, "vwap")) > k * ind(b, "atr", ATR_N),
+          lambda s, k: f"o fecho está {f'mais de {short(k)} ATR ' if k else ''}{_word(s, 'acima', 'abaixo')} do VWAP do dia"),
     Block("strongest", "relative", "Mais forte do grupo", {"n": [20, 60, 120, 250], "pct": [20, 35, 50]},
           lambda b, s, n, pct: _among(b, n, pct, s > 0),
           lambda s, n, pct: f"está entre os {pct}% {_word(s, 'mais fortes', 'mais fracos')} do mercado em {n} barras", compares=True),
@@ -126,6 +207,8 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
           lambda b, s, n, pct: ind(b, "breadth", n) > pct / 100 if s > 0 else ind(b, "breadth", n) < 1 - pct / 100,
           lambda s, n, pct: f"mais de {pct}% dos símbolos do mercado estão {_word(s, 'acima', 'abaixo')} da sua média de {n} barras", compares=True),
 ]}
+
+INTRADAY = ("session", "open_range", "hour_range", "utc_range", "range_size", "noise_area", "noise_over", "vwap")  # blocks that mean nothing on daily bars
 
 EXIT_BLOCKS = [k for k, b in BLOCKS.items() if b.directional]
 
@@ -165,11 +248,16 @@ def _conditions(items, role: str, limit: int, allowed) -> list:
     return [unique[k] for k in sorted(unique)]
 
 
+def _range_block(spec: dict) -> dict | None:
+    """The hourly range the entry breaks out of."""
+    return next((c for c in spec["entry"] if c["block"] == "hour_range"), None)
+
+
 def normalize(spec: dict) -> dict:
     """Validate a definition and return its one canonical form."""
     if not isinstance(spec, dict):
         raise SpecError("uma estratégia tem de ser um objeto JSON")
-    known = {"mode", "entry", "exit", "stop", "take_atr", "max_hold", "vol_target"}
+    known = {"mode", "entry", "exit", "stop", "take_atr", "max_hold", "vol_target", *EXTRAS}
     if set(spec) - known:
         raise SpecError(f"campos desconhecidos: {', '.join(sorted(set(spec) - known))}")
     if spec.get("mode") not in MODES:
@@ -189,10 +277,16 @@ def normalize(spec: dict) -> dict:
         "max_hold": optional("max_hold", MAX_HOLD),
         "vol_target": optional("vol_target", VOL_TARGET),
     }
+    needs_stop = ("breakeven", "take_r", "breakeven_r")
+    clean |= {k: optional(k, grid) for k, grid in EXTRAS.items() if spec.get(k) is not None and (stop or k not in needs_stop)}
+    if (clean["take_atr"] and "take_r" in clean) or ("breakeven" in clean and "breakeven_r" in clean):
+        raise SpecError("o alvo e a passagem do stop para a entrada medem-se em ATR ou em múltiplos do risco, e não nos dois")
+    if stop and stop["kind"] == "range" and not _range_block(clean):
+        raise SpecError("um stop no outro lado do intervalo precisa de uma entrada por rutura de um intervalo de horas")
     if not any(BLOCKS[c["block"]].directional for c in clean["entry"]):
         raise SpecError("a entrada precisa de pelo menos um bloco com direção (volatilidade e volume só filtram)")
-    if not clean["exit"] and not clean["max_hold"]:
-        raise SpecError("a estratégia precisa de uma condição de saída ou de um limite de tempo, senão pode nunca fechar uma operação")
+    if not clean["exit"] and not clean["max_hold"] and "exit_hour" not in clean:
+        raise SpecError("a estratégia precisa de uma condição de saída ou de um limite de tempo ou hora de fecho, senão pode nunca fechar uma operação")
     return clean
 
 
@@ -212,7 +306,7 @@ def niche(spec: dict) -> str:
 def design(spec: dict) -> str:
     """The strategy with its numbers removed. Two strategies with one design differ only in settings."""
     blocks = [",".join(sorted(c["block"] for c in spec[role])) for role in ("entry", "exit")]
-    risk = [spec["stop"]["kind"] if spec["stop"] else ""] + [k for k in ("take_atr", "max_hold", "vol_target") if spec[k]]
+    risk = [spec["stop"]["kind"] if spec["stop"] else ""] + [k for k in ("take_atr", "max_hold", "vol_target") if spec[k]] + [k for k in EXTRAS if k in spec]
     return "|".join([spec["mode"], *blocks, ",".join(risk)])
 
 
@@ -225,9 +319,14 @@ def compares(spec: dict) -> bool:
     return any(BLOCKS[c["block"]].compares for role in ("entry", "exit") for c in spec[role])
 
 
+def meaningful(daily: bool, alone: bool) -> list[str]:
+    """The building blocks that can say anything about a market, given its bars and whether its symbols may be compared."""
+    return [k for k, b in BLOCKS.items() if not (daily and k in INTRADAY) and not (alone and b.compares)]
+
+
 def complexity(spec: dict) -> int:
     return len(spec["entry"]) + len(spec["exit"]) + sum(
-        spec[k] is not None for k in ("stop", "take_atr", "max_hold", "vol_target"))
+        spec[k] is not None for k in ("stop", "take_atr", "max_hold", "vol_target")) + sum(k in spec for k in EXTRAS)
 
 
 # ---------------------------------------------------------------- meaning
@@ -243,9 +342,21 @@ def describe(spec: dict) -> dict[str, str]:
     exits = [say(c, -side) for c in spec["exit"]]
     if spec["max_hold"]:
         exits.append(f"passaram {spec['max_hold']} barras")
+    if "exit_hour" in spec:
+        exits.append(f"chegam as {spec['exit_hour']:02d}h (hora da corretora)")
     out["Sai quando"] = " ou ".join(exits) + (" (ao contrário nas vendas)" if spec["mode"] == "both" and spec["exit"] else "")
     if spec["stop"]:
         out["Stop"] = f"{short(spec['stop']['atr'])} ATR " + ("atrás do melhor preço" if spec["stop"]["kind"] == "trail" else "da entrada")
+        if spec["stop"]["kind"] == "range":
+            out["Stop"] = f"no lado oposto do intervalo de horas, no máximo a {out['Stop']}"
+        if "breakeven" in spec:
+            out["Stop"] += f", e passa para o preço de entrada depois de ganhar {short(spec['breakeven'])} ATR"
+        if "breakeven_r" in spec:
+            out["Stop"] += f", e passa para o preço de entrada depois de ganhar {short(spec['breakeven_r'])} vezes o risco"
+    if "take_r" in spec:
+        out["Alvo"] = f"{short(spec['take_r'])} vezes a distância do stop"
+    if "daily_max" in spec:
+        out["Por dia"] = "uma operação" if spec["daily_max"] == 1 else f"até {spec['daily_max']} operações"
     if spec["take_atr"]:
         out["Alvo"] = f"{short(spec['take_atr'])} ATR da entrada"
     out["Tamanho"] = (
@@ -263,6 +374,7 @@ class Signals:
     exit_short: np.ndarray
     size: np.ndarray
     atr: np.ndarray
+    far: dict[int, np.ndarray] | None = None  # side -> the far edge of the range, where a "range" stop goes
 
 
 def signals(spec: dict, bars: Bars, bars_per_year: float) -> Signals:
@@ -289,4 +401,8 @@ def signals(spec: dict, bars: Bars, bars_per_year: float) -> Signals:
         size = np.minimum(1.0, spec["vol_target"] / np.maximum(yearly, 1e-9))
     else:
         size = np.ones(n)
-    return Signals(go_long.astype(int) - go_short.astype(int), exit_long, exit_short, size, ind(bars, "atr", ATR_N))
+    far = None
+    if spec["stop"] and spec["stop"]["kind"] == "range":
+        p = _range_block(spec)["params"]
+        far = {side: ind(bars, "hour_range", p["start"], p["hours"], -side) for side in (1, -1)}
+    return Signals(go_long.astype(int) - go_short.astype(int), exit_long, exit_short, size, ind(bars, "atr", ATR_N), far)

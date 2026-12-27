@@ -7,7 +7,7 @@ from tradebrain.autopilot import Autopilot, briefing, study
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError, synthetic
 from tradebrain.luck import Line, LuckLine
-from tradebrain.strategy import BLOCKS, EXIT_BLOCKS
+from tradebrain.strategy import BLOCKS, EXIT_BLOCKS, INTRADAY
 
 
 @pytest.fixture
@@ -93,6 +93,14 @@ def test_new_building_blocks_reopen_a_finished_market(ws, small, monkeypatch):
     assert before["group"] + 60 <= ws.memory.ideas("group") <= study(ws, ws.universe("group")).limit
     assert ws.memory.ideas("lone") == before["lone"]  # nobody to compare it with
     assert set(new) <= set(ws.memory.first_used("group")) - set(ws.memory.first_used("lone"))
+
+
+def test_blocks_that_mean_nothing_here_are_not_waited_for(ws, small, monkeypatch):
+    monkeypatch.setattr(ap, "IDEAS_PER_BAR", 1)
+    ws.create("days", [synthetic(f"S{i}", i, n=900) for i in range(3)], "synthetic", "1d")
+    ws.brain("days", 1).research(generations=10, batch=40, exams=0)
+    s = study(ws, ws.universe("days"))
+    assert s.ideas == 400 < s.limit and s.untried == [] and not set(INTRADAY) & set(ws.memory.first_used("days"))
 
 
 def test_a_whole_life_with_a_real_market(ws, small, monkeypatch):

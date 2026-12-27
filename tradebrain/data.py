@@ -143,7 +143,22 @@ def write_csv(bars: Bars, path: Path) -> None:
         out.writerow(["timestamp", *FIELDS])
         for i in range(len(bars)):
             out.writerow([iso(bars.ts[i]), *(repr(float(getattr(bars, k)[i])) for k in FIELDS)])
-    scratch.replace(path)
+    for left in range(20, -1, -1):  # on Windows nobody may be reading the old file while it is replaced
+        try:
+            return scratch.replace(path)
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.1)
+
+
+def read_costs(folder: Path) -> dict[str, dict]:
+    """What the broker charges per symbol (fill_bps, long_annual, short_annual), if the folder says.
+
+    Where the spread by time of day is known: spread_day (96 quarter hours, in basis points) and other_bps.
+    """
+    path = folder / "costs.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 # ---------------------------------------------------------------- downloads
