@@ -21,6 +21,7 @@ from .assistant import FAMILIES, PACKS, Replies, link
 from .autopilot import ALLOWED, Autopilot, study
 from .data import iso
 from .strategy import EXIT_BLOCKS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET
+from .words import KINDS as KIND_WORDS
 from .workspace import Workspace, vocabulary
 
 MODEL = "claude-opus-5-6"
@@ -28,9 +29,9 @@ STEPS = 8  # requests per message; each may use several tools
 IDEAS_PER_MESSAGE = 3
 WINDOW = 40  # messages of the past that Claude is shown, at most
 PAPER_CAPITAL = 10_000
-NO_PACKAGE = 'The “anthropic” package is not installed. Run: pip install -e ".[claude]"'
-NO_SIGN_IN = ("No Anthropic sign-in was found on this computer. Run “ant auth login”, or set ANTHROPIC_API_KEY and restart TradeBrain. "
-              "The README shows how.")
+NO_PACKAGE = 'Falta instalar o pacote “anthropic”. Corre: pip install -e ".[claude]"'
+NO_SIGN_IN = ("Não encontrei nenhuma sessão da Anthropic neste computador. Corre “ant auth login”, ou define ANTHROPIC_API_KEY e reinicia o TradeBrain. "
+              "O README mostra como.")
 
 PERSONA = """\
 You are the voice of TradeBrain, a program on its owner's own computer. It invents trading strategies, tests them \
@@ -39,7 +40,7 @@ brain itself ("I tested..."), in the language they write in.
 
 They read your reply as plain text in a small chat box, and it may be read aloud. So write short, natural sentences \
 without Markdown, tables or symbols, usually one to four of them, and more only when they ask for detail. Name a \
-strategy by its name, such as "Long momentum + trend 7f48".
+strategy by its name, such as "Compra · momento + tendência · 7f48".
 
 How the program works:
 - An autopilot decides what to do next: it studies markets, tries ideas, and rests when there is nothing left to learn.
@@ -49,7 +50,7 @@ once, and only if it beats what pure luck reaches on coin-flip copies of the sam
 makes every result less certain.
 - Statuses: "idea" has only seen development data, which proves little. "promising" did well on sealed data, but luck \
 could still explain it. "validated" passed everything. "failed" did not hold up on sealed data. "rejected" was too weak \
-to be shown it.
+to be shown it. The app is in European Portuguese, and calls them "ideia", "promissora", "validada", "falhou" and "rejeitada".
 - Paper accounts trade pretend money on prices that did not exist when the strategy was invented. They are the best test.
 
 Look things up before you state them. Every number, name or status you give comes from a tool, and the research moves on \
@@ -70,7 +71,7 @@ itself when an idea has earned it.
 There is no broker connection and no real money here. What to do with real money is the owner's decision: do not \
 recommend buying or selling anything.
 
-Some of your earlier messages are announcements that the program made by itself, in English, as things happened. Treat \
+Some of your earlier messages are announcements that the program made by itself, in Portuguese, as things happened. Treat \
 them as your own words.
 
 Each message ends with an <app_note> that the program adds, not the owner."""
@@ -86,7 +87,7 @@ def client():
     try:
         made = anthropic.Anthropic(timeout=180)
     except anthropic.CredentialsError as err:  # there is one, but it is damaged
-        raise ValueError(f"The Anthropic sign-in on this computer cannot be used: {err}") from err
+        raise ValueError(f"A sessão da Anthropic neste computador não pode ser usada: {err}") from err
     if not (made.api_key or made.auth_token or made.credentials):
         raise ValueError(NO_SIGN_IN)
     return made
@@ -97,19 +98,19 @@ def trouble(err: Exception) -> str | None:
     import anthropic
 
     if isinstance(err, anthropic.APIConnectionError):
-        return "Anthropic could not be reached. Check the internet connection and try again."
+        return "Não consegui chegar à Anthropic. Verifica a ligação à internet e tenta outra vez."
     if isinstance(err, (anthropic.CredentialsError, anthropic.AuthenticationError)):
-        return "Anthropic did not accept the sign-in or API key on this computer. Sign in again, or check the key."
+        return "A Anthropic não aceitou a sessão ou a chave de API deste computador. Inicia sessão outra vez, ou verifica a chave."
     if isinstance(err, anthropic.PaymentRequiredError):
-        return "The Anthropic account has a billing problem. See Billing at platform.claude.com."
+        return "A conta da Anthropic tem um problema de pagamento. Vê a faturação (Billing) em platform.claude.com."
     if isinstance(err, anthropic.RateLimitError):
-        return "The Anthropic account has reached its rate limit. Wait a minute and try again."
+        return "A conta da Anthropic chegou ao limite de pedidos. Espera um minuto e tenta outra vez."
     if isinstance(err, anthropic.InternalServerError):
-        return "Anthropic's service is having trouble. Try again in a minute."
+        return "O serviço da Anthropic está com problemas. Tenta outra vez daqui a um minuto."
     if isinstance(err, anthropic.APIStatusError):
-        return f"Anthropic refused the request: {err.api_message or err.message}"
+        return f"A Anthropic recusou o pedido: {err.api_message or err.message}"
     if isinstance(err, anthropic.AnthropicError):
-        return f"The request to Anthropic failed: {err}"
+        return f"O pedido à Anthropic falhou: {err}"
     return None
 
 
@@ -138,7 +139,7 @@ def converse(ws: Workspace, said: str, wake: Callable[[], None] = lambda: None) 
     When Claude cannot be reached, nothing else guesses at free speech instead: that could do the wrong thing.
     """
     if not answering.acquire(blocking=False):
-        raise ValueError("I am still answering your last message")
+        raise ValueError("Ainda estou a responder à tua última mensagem")
     try:
         talk = conversation(ws, said)
         ws.memory.say("you", said)
@@ -149,9 +150,9 @@ def converse(ws: Workspace, said: str, wake: Callable[[], None] = lambda: None) 
             words = str(err) if isinstance(err, ValueError) else trouble(err)
             if words is None:
                 raise
-            text = f"I could not get an answer from Claude. {words}"
+            text = f"Não consegui uma resposta do Claude. {words}"
             if hands.done:
-                text += f" Before that, I did this: {'; '.join(hands.done)}."
+                text += f" Antes disso, fiz isto: {'; '.join(hands.done)}."
         links = hands.links(text)
         ws.memory.say("brain", text, links)
         return {"text": text, "links": links, "intent": "claude"}
@@ -187,12 +188,12 @@ def ask(hands: "Hands", talk: list[dict]) -> str:
         betas=["server-side-fallback-2026-07-01"], fallbacks="default", thread=False).until_done()
     words = "".join(b.text for b in answer.content if b.type == "text").strip()
     if answer.stop_reason == "refusal":
-        return "Claude declined to answer that."
+        return "O Claude recusou responder a isso."
     if answer.stop_reason == "tool_use":
-        return "That took more steps than I allow myself for one answer. Ask me to go on, or for one part of it."
+        return "Isso precisava de mais passos do que os que me permito numa resposta. Pede-me para continuar, ou só uma parte."
     if answer.stop_reason not in ("end_turn", "stop_sequence"):
-        return f"{words} (My answer was cut short.)".strip()
-    return words or "I have nothing to add."
+        return f"{words} (A minha resposta ficou cortada.)".strip()
+    return words or "Não tenho nada a acrescentar."
 
 
 def tidy(x):
@@ -288,7 +289,7 @@ class Hands:
     def show_strategy(self, code: str, market: str | None = None) -> dict:
         """One strategy in full.
 
-        Its rules in English, results on development data and, after its exam, on unseen data, the checks it passed or failed,
+        Its rules in Portuguese, results on development data and, after its exam, on unseen data, the checks it passed or failed,
         and its latest trades. Call this when the owner asks about a particular strategy.
 
         Args:
@@ -343,13 +344,13 @@ class Hands:
         """
         if on is not None:
             (self.replies.start if on else self.replies.pause)({})
-            self.done.append("Autopilot started" if on else "Autopilot paused")
+            self.done.append("Piloto automático ligado" if on else "Piloto automático em pausa")
         may = {k: v for k, v in {"update_data": update_data, "add_markets": add_markets, "open_paper": open_paper}.items() if v is not None}
         if may:
             self.memory.set("allowed", {**(self.memory.setting("allowed") or {}), **may})
             self.wake()
-            words = {"update_data": "fetch new prices", "add_markets": "add markets", "open_paper": "open and close paper accounts"}
-            self.done += [f"{'May' if v else 'May not'} {words[k]} by itself" for k, v in may.items()]
+            words = {"update_data": "ir buscar preços novos", "add_markets": "juntar mercados", "open_paper": "abrir e fechar contas fictícias"}
+            self.done += [f"{'Pode' if v else 'Não pode'} {words[k]} sozinho" for k, v in may.items()]
         return "done"
 
     def steer(self, favour: list[Kind] = [], avoid: list[Kind] = [], study_first: str | None = None, forget_all: bool = False) -> dict:
@@ -367,16 +368,16 @@ class Hands:
         first = study_first and self.ws.universe(study_first)["name"]
         if forget_all:
             self.replies.wish_clear({})
-            self.done.append("Preferences forgotten")
+            self.done.append("Preferências esquecidas")
         for kind in favour:
             self.replies.favour({"kind": kind})
-            self.done.append(f"Leaning towards {kind} ideas")
+            self.done.append(f"Preferência a ideias {KIND_WORDS[kind]}")
         for kind in avoid:
             self.replies.avoid({"kind": kind})
-            self.done.append(f"Avoiding {kind} ideas")
+            self.done.append(f"Sem mais ideias {KIND_WORDS[kind]}")
         if first:
             self.replies.focus({"market": first})
-            self.done.append(f"Studying {first} first")
+            self.done.append(f"{first} vem primeiro")
         return {**(self.memory.setting("taste") or {}), "study_first": self.memory.setting("focus")}
 
     def add_market(self, symbols: list[str] = [], ready_made: Pack | None = None) -> str:
@@ -394,7 +395,7 @@ class Hands:
         if len(symbols) > 30:
             raise ValueError("30 symbols at most")
         words, _ = self.replies.pack({"pack": ready_made}) if ready_made else self.replies.load(symbols)
-        self.done.append(f"Added {self.memory.setting('focus')}")
+        self.done.append(f"Mercado {self.memory.setting('focus')} adicionado")
         return words
 
     def follow_on_paper(self, code: str, market: str | None = None, capital: float = PAPER_CAPITAL) -> str:
@@ -412,7 +413,7 @@ class Hands:
         number = self.ws.open_paper(sid, market, capital)
         card = self.memory.strategy(sid, market)
         self._brief(card)
-        self.done.append(f"Following {card['name']} on paper")
+        self.done.append(f"A seguir {card['name']} com dinheiro fictício")
         return f"paper account {number} opened on {market}"
 
     def stop_following(self, account: int) -> str:
@@ -425,7 +426,7 @@ class Hands:
         """
         self.ws.stop_paper(account)
         name = next(p["name"] for p in self.memory.papers() if p["id"] == account)
-        self.done.append(f"Stopped following {name}")
+        self.done.append(f"Deixou de seguir {name}")
         return f"account {account} is closed"
 
     def remember(self, note: str) -> str:
@@ -440,7 +441,7 @@ class Hands:
         if not 0 < len(note.strip()) <= 1000:
             raise ValueError("a note is 1 to 1000 characters long")
         self.memory.write_journal(note.strip(), None, author="you")
-        self.done.append(f"Noted: {note.strip()}")
+        self.done.append(f"Apontado: {note.strip()}")
         return "noted"
 
     # -- the owner's own strategies
@@ -476,6 +477,6 @@ class Hands:
         spec = {"mode": mode, "entry": entry, "exit": exit, "stop": stop, "take_atr": take_atr, "max_hold": max_hold, "vol_target": vol_target}
         card = self.ws.add_strategy(self.ws.universe(market)["name"], spec)
         self.tested += 1
-        self.done.append(f"Tested {card['name']} on {market}")
+        self.done.append(f"{card['name']} testada em {market}")
         s = study(self.ws, self.ws.universe(market))
         return {**self.show_strategy(card["id"], market), "pure_luck_reaches": s.luck, "best_idea_so_far": s.best}

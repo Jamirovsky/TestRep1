@@ -83,7 +83,7 @@ def test_a_copy_cannot_sit_the_same_exam(market, monkeypatch):
     copy = market.add_strategy("sim", {**CLASSICS[2], "vol_target": 0.3})
     assert float(market.lab("sim").measure(copy["spec"])[1] @ market.lab("sim").measure(first["spec"])[1]) > brain_module.SAME_IDEA
     card = b.examine(copy["id"])
-    assert card["status"] == "rejected" and card["gates"][0]["label"] == "A new idea" and market.memory.looks("sim") == 1
+    assert card["status"] == "rejected" and card["gates"][0]["label"] == "Ideia nova" and market.memory.looks("sim") == 1
 
 
 def test_wishes_are_respected(market):
@@ -107,7 +107,7 @@ def test_looks_add_up_across_real_markets(ws):
         ws.memory.record_exam(sid, name, [], {"trades": 50, "sharpe": 1.0, "alpha_sharpe": 1.0}, 0.96)
     assert [ws.memory.chances(n)[0] for n in ("a", "b", "toy")] == [2, 2, 1]
     assert ws.memory.strategy(sid, "a")["status"] == "promising" and ws.memory.strategy(sid, "toy")["status"] == "validated"
-    assert "across all markets" in ws.memory.strategy(sid, "a")["gates"][-1]["detail"]
+    assert "de todos os mercados" in ws.memory.strategy(sid, "a")["gates"][-1]["detail"]
 
 
 def test_a_memory_from_the_first_version_still_works(market):

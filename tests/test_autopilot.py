@@ -48,7 +48,7 @@ def test_it_never_spends_more_looks_than_it_has(market, small, monkeypatch):
         market.memory.archive("sim", market.memory.record(spec, "sim", 1.0, "classic", True))
     kinds = [a.kind for a in drive(market)]
     assert kinds == ["exam", "exam", "rest"] and market.memory.looks("sim") == 2
-    assert "exams used up" in study(market, market.universe("sim")).note
+    assert "exames esgotados" in study(market, market.universe("sim")).note
 
 
 def test_luck_is_only_shown_when_the_comparison_is_fair(market):
@@ -75,7 +75,7 @@ def test_a_whole_life_with_a_real_market(ws, small, monkeypatch):
     monkeypatch.setattr(data, "fetch", fetch)
     monkeypatch.setattr(ap, "FRONTIER", [("found", "yahoo", ["S0", "S1"], "2005-01-01", "test funds"), ("gone", "yahoo", ["X"], "2005-01-01", "nothing")])
     first = Autopilot(ws, clock=lambda: clock[0]).step()
-    assert (first.kind, first.universe) == ("explore", "found") and "no market to study yet" in first.why
+    assert (first.kind, first.universe) == ("explore", "found") and "nenhum mercado para estudar" in first.why
     monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("no such thing")) if a[1] == ["X"] else fetch(*a))
     drive(ws, clock=lambda: clock[0])
     assert list(ws.memory.setting("unreachable")) == ["gone"]
@@ -91,7 +91,7 @@ def test_a_whole_life_with_a_real_market(ws, small, monkeypatch):
     kinds = [a.kind for a in drive(ws, clock=lambda: clock[0])]
     assert kinds[0] == "update" and "paper-review" in kinds
     assert ws.memory.setting(f"reviewed:{account['id']}") == whole[0].ts[999]
-    assert "On paper" in briefing(ws)
+    assert "dinheiro fictício" in briefing(ws)
 
 
 def test_a_broken_paper_account_is_closed(market, monkeypatch):
@@ -100,7 +100,7 @@ def test_a_broken_paper_account_is_closed(market, monkeypatch):
     row = {**market.paper_report()[0], "bars": 40, "return": -0.6, "max_drawdown": -0.6}
     monkeypatch.setattr(type(market), "paper_report", lambda self: [row])
     said = Autopilot(market)._do_paper_review(ap.Action("paper-review", "", "sim", {"paper": pid, "last": 1}))
-    assert "stopped following it" in said and market.memory.papers()[0]["stop_ts"]
+    assert "deixei de a seguir" in said and market.memory.papers()[0]["stop_ts"]
 
 
 def news(ws):
@@ -110,7 +110,7 @@ def news(ws):
 def test_it_speaks_up_when_something_matters(market, small, monkeypatch):
     """The owner is told by itself: of exams, finished markets, and everything that happens to a paper account."""
     drive(market)
-    assert news(market)[-1].startswith("Finished with sim after 60 ideas") and not any("tried in all" in n for n in news(market))
+    assert news(market)[-1].startswith("Terminei sim, com 60 ideias") and not any("ao todo" in n for n in news(market))
     drive(market)
     count = len(news(market))
     assert count == len(set(news(market)))  # resting again is no news
@@ -118,20 +118,20 @@ def test_it_speaks_up_when_something_matters(market, small, monkeypatch):
     card = market.add_strategy("sim", CLASSICS[2])
     pilot = Autopilot(market)
     exam = ap.Action("exam", "", "sim", {"strategy": card["id"]})
-    for came_out, words in (({"status": "rejected", "holdout": None}, None), ({"status": "failed", "holdout": {"trades": 40}}, "did not hold up"),
-                            ({"status": "validated", "holdout": {"trades": 40}}, "passed every check")):
+    for came_out, words in (({"status": "rejected", "holdout": None}, None), ({"status": "failed", "holdout": {"trades": 40}}, "Não se aguentou"),
+                            ({"status": "validated", "holdout": {"trades": 40}}, "Passou todas as verificações")):
         monkeypatch.setattr("tradebrain.brain.Brain.examine", lambda self, *a, out=came_out: {**card, "gates": [], **out})
         pilot._do_exam(exam)
         assert (words in news(market)[-1]) if words else len(news(market)) == count
     assert market.memory.messages(1)[0]["links"] == [{"label": card["name"], "strategy": card["id"], "universe": "sim"}]
 
     pilot._do_paper_open(ap.Action("paper-open", "", "sim", {"strategy": card["id"]}))
-    assert "pretend money" in news(market)[-1]
+    assert "dinheiro fictício" in news(market)[-1]
     row, holds = market.paper_report()[0], lambda order: [{"symbol": "S0", "next_open": order}, {"symbol": "S1", "next_open": "wait"}]
     review = ap.Action("paper-review", "", "sim", {"paper": row["id"], "last": 1})
-    for change, words in (({"positions": holds("hold")}, None), ({"positions": holds("sell short")}, "will sell short S0 at the next open"),
-                          ({"positions": [], "bars": 90, "confidence": 0.99}, "99% confidence"),
-                          ({"positions": holds("buy"), "bars": 90, "max_drawdown": -0.9}, "stopped following it")):
+    for change, words in (({"positions": holds("hold")}, None), ({"positions": holds("sell short")}, "vai vender a descoberto S0 na próxima abertura"),
+                          ({"positions": [], "bars": 90, "confidence": 0.99}, "99% de confiança"),
+                          ({"positions": holds("buy"), "bars": 90, "max_drawdown": -0.9}, "deixei de a seguir")):
         before = len(news(market))
         monkeypatch.setattr(type(market), "paper_report", lambda self, row={**row, **change}: [row])
         pilot._do_paper_review(review)
@@ -143,7 +143,7 @@ def test_being_offline_is_not_held_against_a_market(ws, small, monkeypatch):
     monkeypatch.setattr(ap, "FRONTIER", [(n, "yahoo", ["S0"], "2005-01-01", n) for n in ("one", "two")])
     monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("no connection")))
     seen = drive(ws, clock=lambda: clock[0])
-    assert [a.kind for a in seen] == ["explore", "explore", "rest"] and "try again" in seen[-1].why
+    assert [a.kind for a in seen] == ["explore", "explore", "rest"] and "Tento outra vez" in seen[-1].why
     assert [a.kind for a in drive(ws, clock=lambda: clock[0])] == ["rest"]  # no hammering
     clock[0] = seen[-1].detail["until"] + 1
     monkeypatch.setattr(data, "fetch", lambda source, symbols, *a: [synthetic(s, 1, n=900) for s in symbols])
@@ -178,47 +178,71 @@ def test_deciding_changes_nothing(market):
     ("are you sure?", "luck"), ("tell me about sim", "markets"), ("carry on", "start"), ("stop trading", "pause"), ("close my paper accounts", "paper_stop"),
     ("add more momentum", "favour"), ("remember that rates fell", "remember"), ("help", "help"), ("colourless green dreams", "unknown"),
 ])
-def test_understands(market, said, intent):
+def test_understands_english(market, said, intent):
     assert understand(market, said)[0] == intent
+
+
+@pytest.mark.parametrize("intent, sayings", [
+    ("brief", ["Bom dia", "Resumo", "resume-me o dia", "conta-me as novidades", "conta me novidades", "O que aconteceu ontem à noite?", "há novidades?"]),
+    ("doing", ["o que estás a fazer?", "que andas a fazer neste momento", "estás ligado?", "há quanto tempo estás a trabalhar?"]),
+    ("why", ["Porquê?", "por que estás a fazer isso", "diz-me porque fizeste isso"]),
+    ("start", ["começa", "Continua", "liga o piloto automático", "retoma"]),
+    ("pause", ["pausa", "para", "pára", "por favor para", "para tudo", "podes parar"]),
+    ("luck", ["É sorte?", "posso confiar nisto?", "tens a certeza?"]),
+    ("lessons", ["o que aprendeste?", "o que funciona melhor"]),
+    ("best", ["Melhores estratégias", "mostra-me as melhores estrategias", "qual é a melhor?"]),
+    ("paper", ["Contas fictícias", "como estão as minhas contas?", "como fecho as contas?", "quais são as próximas ordens", "quando fechas as contas?"]),
+    ("favour", ["foca-te no momentum", "prefiro ruturas", "só compras", "quero mais reversões"]),
+    ("avoid", ["evita vendas", "sem vendas a descoberto", "não quero mais ruturas", "para de tentar ruturas", "evita vendas porque são arriscadas"]),
+    ("wish_clear", ["esquece as minhas preferências"]), ("focus", ["foca-te no sim", "trabalha para o sim"]),
+    ("pack", ["estuda cripto", "adiciona ouro", "junta as matérias-primas"]), ("add", ["adiciona-me a TSLA", "podes adicionar NVDA e AMD"]),
+    ("stay", ["não adiciones mais mercados", "chega de mercados novos"]), ("paper_stop", ["fecha as minhas contas fictícias"]),
+    ("no_real_money", ["compra bitcoin", "liga a minha corretora", "negoceia com dinheiro real"]),
+    ("markets", ["que mercados tens", "fala-me do sim"]), ("remember", ["toma nota que os juros desceram", "Lembra-te: nada de petróleo"]),
+    ("help", ["Ajuda", "quem és tu"]),
+    ("unknown", ["sonhos verdes sem cor", "o que estás a estudar em cripto?", "foca-te no longo prazo", "a que horas abre a bolsa", "obrigado"]),
+])
+def test_understands_portuguese(market, intent, sayings):
+    assert {said: understand(market, said)[0] for said in sayings} == dict.fromkeys(sayings, intent)
 
 
 def test_conversation_acts_and_is_remembered(market, monkeypatch):
     woken = []
     ask = lambda said: respond(market, said, lambda: woken.append(said))["text"]
-    assert "on" in ask("start") and market.memory.setting("autopilot") is True
-    assert "Paused" in ask("pause") and market.memory.setting("autopilot") is False
-    ask("avoid shorts")
-    ask("favour breakouts")
+    assert "ligado" in ask("começa") and market.memory.setting("autopilot") is True
+    assert "Em pausa" in ask("pausa") and market.memory.setting("autopilot") is False
+    ask("evita vendas")
+    ask("favorece ruturas")
     assert market.memory.setting("taste") == {"favour": ["breakout"], "avoid": ["both", "short"]}
-    assert "nothing to build with" in ask("avoid longs")
-    ask("focus on sim")
+    assert "não me sobrava nada" in ask("evita compras")
+    ask("foca-te no sim")
     assert market.memory.setting("focus") == "sim"
-    ask("forget my preferences")
+    ask("esquece as minhas preferências")
     assert not market.memory.setting("taste") and market.memory.setting("focus") is None
-    assert woken == ["start", "pause", "avoid shorts", "favour breakouts", "focus on sim", "forget my preferences"]
-    ask("remember that rates fell")
-    assert market.memory.journal()[0]["text"] == "rates fell"
+    assert woken == ["começa", "pausa", "evita vendas", "favorece ruturas", "foca-te no sim", "esquece as minhas preferências"]
+    ask("Lembra-te que os juros desceram")
+    assert market.memory.journal()[0]["text"] == "os juros desceram"
 
     sid = market.add_strategy("sim", CLASSICS[2])["id"]
-    reply = respond(market, f"explain {sid[:5]}")
-    assert "20-bar high" in reply["text"] and reply["links"][0]["strategy"] == sid
-    assert "pretend money" in ask(f"paper trade {sid[:5]}") and len(market.memory.papers()) == 1
-    for question in (f"how is {sid[:5]} doing on paper", f"why did you open {sid[:5]}", f"show the trades of {sid[:5]}"):
-        assert "20-bar high" in ask(question) and len(market.memory.papers()) == 1  # a question changes nothing
-    assert "stopped following" in ask(f"stop following {sid[:5]}") and market.memory.papers()[0]["stop_ts"]
-    assert "not following" in ask(f"stop following {sid[:5]}") and len(market.memory.papers()) == 1
+    reply = respond(market, f"explica {sid[:5]}")
+    assert "máximo das 20 barras" in reply["text"] and reply["links"][0]["strategy"] == sid
+    assert "dinheiro fictício" in ask(f"segue {sid[:5]}") and len(market.memory.papers()) == 1
+    for question in (f"como vai a {sid[:5]}", f"porque abriste a {sid[:5]}", f"quando é que segues a {sid[:5]}?", f"show the trades of {sid[:5]}"):
+        assert "máximo das 20 barras" in ask(question) and len(market.memory.papers()) == 1  # a question changes nothing
+    assert "Deixei de seguir" in ask(f"deixa de seguir {sid[:5]}") and market.memory.papers()[0]["stop_ts"]
+    assert "Não sigo" in ask(f"deixa de seguir {sid[:5]}") and len(market.memory.papers()) == 1
     said = market.memory.messages(100)
-    assert [m["who"] for m in said] == ["you", "brain"] * 15
+    assert [m["who"] for m in said] == ["you", "brain"] * 16
 
     monkeypatch.setattr(data, "fetch", lambda source, symbols, *a: [synthetic(s, 1, n=900) for s in symbols])
-    assert "nvda-amd" in ask("can you please add NVDA and AMD") and market.memory.setting("focus") == "nvda-amd"
+    assert "nvda-amd" in ask("podes adicionar a NVDA e a AMD, se faz favor") and market.memory.setting("focus") == "nvda-amd"
     monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("Yahoo has never heard of it")))
-    assert "never heard of it" in ask("add ZZZZ")
+    assert "never heard of it" in ask("adiciona ZZZZ")
 
 
 def test_every_question_has_an_answer(market):
-    for said in ("brief me", "what are you doing", "why", "best strategies", "paper", "is it luck", "lessons", "markets", "help", "hmm"):
+    for said in ("resumo", "o que estás a fazer", "porquê", "melhores estratégias", "contas", "é sorte", "lições", "mercados", "ajuda", "hmm"):
         assert respond(market, said)["text"], said
     market.brain("sim", 1).research(generations=3, batch=20, exams=0)
-    for said in ("brief me", "best strategies", "is it luck", "what have you learned", "markets"):
+    for said in ("resumo", "melhores estratégias", "é sorte?", "o que aprendeste", "mercados"):
         assert respond(market, said)["text"], said

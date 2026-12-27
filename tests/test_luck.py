@@ -82,9 +82,9 @@ def test_an_idea_must_beat_luck_to_see_the_holdout(market, monkeypatch, lucky, o
     market.memory.record(CLASSICS[2], "sim", 0.5, "classic", True)
     card = market.brain("sim").examine(spec_id(CLASSICS[2]))
     assert (card["holdout"] is not None) == opened == (market.memory.looks("sim") == 1)
-    assert [g["passed"] for g in card["gates"] if g["label"] == "Beats pure luck"] == [opened]
+    assert [g["passed"] for g in card["gates"] if g["label"] == "Bate a sorte pura"] == [opened]
     mine = market.add_strategy("sim", CLASSICS[4])  # built by hand, so not the best of thousands
-    assert "Beats pure luck" not in [g["label"] for g in market.brain("sim").examine(mine["id"])["gates"]]
+    assert "Bate a sorte pura" not in [g["label"] for g in market.brain("sim").examine(mine["id"])["gates"]]
 
 
 def test_an_exam_is_not_taken_when_stopped_while_measuring_luck(market, monkeypatch):

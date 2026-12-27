@@ -27,6 +27,7 @@ from .workspace import Workspace, vocabulary
 
 MAX_BODY = 64 * 1024
 RECOVER = 60  # seconds before trying again when the memory file cannot be used
+FIELDS = {"name": "o nome", "text": "o texto", "start": "a data de início", "universe": "o mercado"}  # as the page calls them
 LIMITS = {"generations": (1, 500), "batch": (1, 500), "exams": (0, 20)}
 
 
@@ -50,7 +51,7 @@ class Worker:
     def ask(self, universe: str, focus: str | None, work) -> None:
         with self.wake:
             if self.status["active"]:
-                raise ValueError("I am already working on something you asked for; wait for it or stop it first")
+                raise ValueError("Já estou a trabalhar numa coisa que pediste; espera que acabe ou para-a primeiro")
             self.cancel, self.interrupt = False, True
             self.status = {"active": True, "universe": universe, "focus": focus, "stage": "starting"}
             self.job = (work, universe, focus)
@@ -116,8 +117,8 @@ class Worker:
             action = pilot.step()
         except Exception as err:
             traceback.print_exc()
-            workspace.memory.log("error", None, "Something broke while I was working.", f"{err}. I will try again in a few minutes.")
-            words = f"Something broke while I was working: {err}. I will keep trying every few minutes."
+            workspace.memory.log("error", None, "Algo se avariou enquanto eu trabalhava.", f"{err}. Tento outra vez daqui a uns minutos.")
+            words = f"Algo se avariou enquanto eu trabalhava: {err}. Vou tentando de novo, de poucos em poucos minutos."
             if words not in (m["text"] for m in workspace.memory.messages(5)):  # once is enough
                 workspace.memory.say("news", words)
             self.autopilot = {"stage": "error", "why": str(err)}
@@ -128,14 +129,14 @@ class Worker:
 def whole(body: dict, key: str, default: int) -> int:
     value, (low, high) = body.get(key, default), LIMITS[key]
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
-        raise ValueError(f"{key} must be a whole number from {low} to {high}")
+        raise ValueError(f"{key} tem de ser um número inteiro de {low} a {high}")
     return value
 
 
 def text(body: dict, key: str, limit: int = 200) -> str:
     value = body.get(key)
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise ValueError(f"{key} is required (at most {limit} characters)")
+        raise ValueError(f"falta preencher {FIELDS.get(key, key)} ({limit} caracteres no máximo)")
     return value.strip()
 
 
@@ -157,7 +158,7 @@ def create_universe(ws, job, query, body):
         return ws.create_synthetic(name, source)
     symbols = body.get("symbols")
     if not isinstance(symbols, list) or not 1 <= len(symbols) <= 30:
-        raise ValueError("list between 1 and 30 symbols")
+        raise ValueError("indica entre 1 e 30 símbolos")
     return ws.fetch(name, source, symbols, text(body, "interval", 5), text(body, "start", 30))
 
 
@@ -213,7 +214,7 @@ def home(ws, job, query, body):
 
 def set_autopilot(ws, job, query, body):
     if not set(body) <= {"on", *ALLOWED} or not all(isinstance(v, bool) for v in body.values()):
-        raise ValueError(f"send true or false for any of: on, {', '.join(ALLOWED)}")
+        raise ValueError(f"envia true ou false para: on, {', '.join(ALLOWED)}")
     if "on" in body:
         ws.memory.set("autopilot", body["on"])
     ws.memory.set("allowed", {**(ws.memory.setting("allowed") or {}), **{k: v for k, v in body.items() if k != "on"}})
@@ -227,7 +228,7 @@ def say(ws, job, query, body):
 
 def set_claude(ws, job, query, body):
     if not isinstance(body.get("on"), bool):
-        raise ValueError("on must be true or false")
+        raise ValueError("on tem de ser true ou false")
     claude.switch(ws, body["on"])
     return {"ok": True}
 
@@ -248,7 +249,7 @@ def messages(ws, job, query, body):
     """What the brain has said after a message the page knows of, to read it out or show a notification."""
     recent, after = ws.memory.messages(1), query.get("after", "")
     if not after.isdecimal():
-        raise ValueError("after must be the number of a message")
+        raise ValueError("after tem de ser o número de uma mensagem")
     return {"last": recent[0]["id"] if recent else 0, "claude": ws.memory.setting("claude", False),
             "said": [m for m in ws.memory.messages(20, int(after)) if m["who"] != "you"]}
 
@@ -261,7 +262,7 @@ def add_note(ws, job, query, body):
 def open_paper(ws, job, query, body):
     capital = body.get("capital", 10000)
     if isinstance(capital, bool) or not isinstance(capital, (int, float)):
-        raise ValueError("capital must be a number")
+        raise ValueError("o capital tem de ser um número")
     return {"id": ws.open_paper(ws.memory.find(text(body, "strategy", 10)), text(body, "universe", 40), float(capital))}
 
 
@@ -323,10 +324,10 @@ class Handler(BaseHTTPRequestHandler):
         size = self.headers.get("Content-Length", "0")
         if not size.isdigit() or int(size) > MAX_BODY:
             self.close_connection = True
-            return self._reply(413, {"error": "request too large"})
+            return self._reply(413, {"error": "pedido demasiado grande"})
         raw = self.rfile.read(int(size))
         if not self._trusted(method):
-            return self._reply(403, {"error": "request refused"})
+            return self._reply(403, {"error": "pedido recusado"})
         if method == "GET" and url.path == "/":
             page = files("tradebrain").joinpath("web/index.html").read_bytes()
             return self._reply(200, page, "text/html; charset=utf-8")
@@ -334,22 +335,22 @@ class Handler(BaseHTTPRequestHandler):
             match = pattern.fullmatch(url.path)
             if verb == method and match:
                 return self._call(fn, match.groups(), {k: v[0] for k, v in parse_qs(url.query).items()}, raw)
-        self._reply(404, {"error": "not found"})
+        self._reply(404, {"error": "não encontrado"})
 
     def _call(self, fn, groups, query, raw) -> None:
         workspace = Workspace(self.server.home)
         try:
             body = json.loads(raw) if raw else {}
             if not isinstance(body, dict):
-                raise ValueError("the request body must be a JSON object")
+                raise ValueError("o corpo do pedido tem de ser um objeto JSON")
             status, answer = 200, fn(workspace, self.server.job, query, body, *groups)
         except KeyError as err:
-            status, answer = 404, {"error": str(err.args[0]) if err.args else "not found"}
+            status, answer = 404, {"error": str(err.args[0]) if err.args else "não encontrado"}
         except ValueError as err:  # includes DataError, SpecError and bad JSON
             status, answer = 400, {"error": str(err)}
         except Exception:
             traceback.print_exc()
-            status, answer = 500, {"error": "something broke on the server; see its console"}
+            status, answer = 500, {"error": "algo se avariou no programa; vê a janela onde ele está a correr"}
         finally:
             workspace.memory.close()
         self._reply(status, answer)
@@ -385,10 +386,10 @@ class App(ThreadingHTTPServer):
 
 def serve(home, port: int) -> None:
     app = App(home, port)
-    print(f"TradeBrain is at http://127.0.0.1:{app.server_address[1]}  (Ctrl-C to stop)")
+    print(f"O TradeBrain está em http://127.0.0.1:{app.server_address[1]}  (Ctrl-C para parar)")
     try:
         app.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopped. Everything learned is saved.")
+        print("\nParado. Tudo o que aprendi está guardado.")
     finally:
         app.server_close()

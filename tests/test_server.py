@@ -66,7 +66,7 @@ def test_full_session(call):
 def test_only_one_run_at_a_time_and_it_can_be_stopped(call):
     big = {"universe": "sim", "generations": 500, "batch": 50}
     assert call("POST", "/api/research", big)[0] == 200
-    assert "already working" in call("POST", "/api/research", big)[1]["error"]
+    assert "Já estou a trabalhar" in call("POST", "/api/research", big)[1]["error"]
     call("POST", "/api/research/stop", {})
     assert finished(call)["stage"] == "stopped"
 
@@ -111,7 +111,7 @@ def test_autopilot_through_the_page(call, monkeypatch):
     for bad in ({"on": "yes"}, {"real_money": True}):
         assert call("POST", "/api/autopilot", bad)[0] == 400
 
-    assert "Autopilot is on" in call("POST", "/api/say", {"text": "start"})[1]["text"]
+    assert "Piloto automático ligado" in call("POST", "/api/say", {"text": "start"})[1]["text"]
     deadline = time.time() + 60
     while call("GET", "/api/home")[1]["now"].get("stage") != "rest" and time.time() < deadline:
         time.sleep(0.1)
