@@ -86,7 +86,7 @@ def random_specs(count, seed):
     return out
 
 
-SPECS = random_specs(150, 3)
+SPECS = random_specs(180, 3)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])

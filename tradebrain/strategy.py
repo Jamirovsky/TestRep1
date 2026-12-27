@@ -97,6 +97,10 @@ def _noise_over(bars: Bars, side: int, days: int, k: float) -> np.ndarray:
     return side * bars.close > side * (np.maximum(band, vwap) if side < 0 else np.minimum(band, vwap))
 
 
+def _utc_break(bars: Bars, side: int, start: int, hours: int, within: int, margin: float) -> np.ndarray:
+    return side * (bars.close - ind(bars, "utc_range", start, hours, within, side)) > margin * ind(bars, "atr", ATR_N)
+
+
 def _range_size(bars: Bars, side: int, start: int, hours: int, least: float, most: float) -> np.ndarray:
     top, bottom = (ind(bars, "hour_range", start, hours, s) for s in (1, -1))
     size = 100 * (top - bottom) / bottom
@@ -157,6 +161,10 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
     Block("hour_range", "breakout", "Rutura de um intervalo de horas", {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8]},
           lambda b, s, start, hours: _above(b.close, ind(b, "hour_range", start, hours, s), s),
           lambda s, start, hours: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h (hora da corretora)"),
+    Block("utc_range", "breakout", "Rutura de um intervalo em horas de Londres no inverno (UTC)",
+          {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8], "within": [2, 4, 6, 8, 12], "margin": [0.0, 0.05, 0.1, 0.25]}, _utc_break,
+          lambda s, start, hours, within, margin: f"nas {within} horas seguintes, o fecho rompe o {_word(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h UTC"
+          + (f", com {short(margin)} ATR de margem" if margin else "")),
     Block("range_size", "volatility", "Tamanho do intervalo de horas",
           {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8], "least": [0.0, 0.1, 0.2, 0.3, 0.5, 1.0], "most": [0.3, 0.5, 1.0, 1.6, 2.5, 5.0]}, _range_size,
           lambda s, start, hours, least, most: f"o intervalo entre as {start:02d}h e as {start + hours:02d}h mede de {short(least)}% a {short(most)}% do preço",
@@ -184,7 +192,7 @@ BLOCKS: dict[str, Block] = {b.key: b for b in [
           lambda s, k: f"o fecho está {f'mais de {short(k)} ATR ' if k else ''}{_word(s, 'acima', 'abaixo')} do VWAP do dia"),
 ]}
 
-INTRADAY = ("session", "open_range", "hour_range", "range_size", "noise_area", "noise_over", "vwap")  # blocks that mean nothing on daily bars
+INTRADAY = ("session", "open_range", "hour_range", "utc_range", "range_size", "noise_area", "noise_over", "vwap")  # blocks that mean nothing on daily bars
 
 EXIT_BLOCKS = [k for k, b in BLOCKS.items() if b.directional]
 

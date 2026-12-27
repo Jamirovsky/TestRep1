@@ -156,6 +156,29 @@ def _open_range(b, bars, side):
     return np.where(place >= bars, out, np.nan)
 
 
+def _utc(b):
+    """Bar times in UTC. The broker's clock is New York plus 7 hours, so it is 2 hours ahead, or 3 in the American summer."""
+    date = (b.ts // DAY).astype("datetime64[D]")
+    month = date.astype("datetime64[M]")
+    sunday = (date - month).astype(int) + 1 - (b.ts // DAY + 4) % 7  # day of the month of the latest Sunday, below 1 if none yet
+    m = month.astype(int) % 12 + 1
+    summer = ((m > 3) & (m < 11)) | ((m == 3) & (sunday >= 8)) | ((m == 11) & (sunday < 1))
+    return b.ts - (2 + summer) * 3600
+
+
+def _utc_range(b, start, hours, within, side):
+    """High (side=1) or low (side=-1) between two UTC hours, for the `within` hours that follow, on the same UTC day."""
+    ts = _utc(b)
+    out, day, hour = np.full(len(b), np.nan), ts // DAY, ts // 3600 % 24
+    inside, after = (hour >= start) & (hour < start + hours), (hour >= start + hours) & (hour < start + hours + within)
+    if not inside.any():
+        return out
+    days, first = np.unique(day[inside], return_index=True)
+    edge = np.maximum.reduceat(b.high[inside], first) if side > 0 else np.minimum.reduceat(b.low[inside], first)
+    k = np.minimum(np.searchsorted(days, day), len(days) - 1)
+    return np.where(after & (days[k] == day), edge[k], np.nan)
+
+
 def _hour_range(b, start, hours, side):
     """High (side=1) or low (side=-1) between two hours of the day, once that stretch is over."""
     first, which = _day_starts(b)
@@ -261,7 +284,7 @@ _TABLE = {
     "sma": _sma, "ema": _ema, "std": _std, "atr": _atr, "rsi": _rsi, "roc": _roc, "macd_hist": _macd_hist,
     "di": _directional, "adx": _adx, "prior_high": _prior_high, "prior_low": _prior_low, "zscore": _zscore,
     "close_location": _close_location, "vol_rank": _vol_rank, "volume_ratio": _volume_ratio,
-    "realized_vol": _realized_vol, "day_extreme": _day_extreme, "open_range": _open_range, "hour_range": _hour_range, "supertrend": _supertrend,
+    "realized_vol": _realized_vol, "day_extreme": _day_extreme, "open_range": _open_range, "hour_range": _hour_range, "utc_range": _utc_range, "supertrend": _supertrend,
     "stoch": _stoch, "vwap": _vwap, "width_rank": _width_rank, "noise_band": _noise_band, "us_vwap": _us_vwap,
 }
 

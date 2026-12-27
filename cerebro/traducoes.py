@@ -33,6 +33,10 @@ TRADUCOES = {  # id da ficha -> (estratégia, o que muda face ao original)
                          _c("session", start=8, hours=12)], [], ("range", 5.0))
                 | {"take_r": 2.5, "breakeven_r": 1.5, "exit_hour": 21, "daily_max": 1},
                 "Para ouro, em M15 ou H1. Entra no fecho da barra que rompe, e não com uma ordem à espera no limite. Só entra até às 20h, para o intervalo de um dia não abrir operações no seguinte. O stop não passa de 5 ATR, em vez de 0,6% do preço."),
+    "WEB-032": (_s("both", [_c("utc_range", start=0, hours=4, within=8, margin=0.05), _c("sma_side", n=200)], [], ("fixed", 3.0), None, 4.0)
+                | {"breakeven": 1.5, "exit_hour": 23, "daily_max": 1},
+                "Para ouro, em M30. As distâncias são em ATR de M30, cerca de 1,4 vezes as da fonte, que usa o de H1. O filtro é a média simples de 200 barras, em vez da "
+                "exponencial de 100 em H1. Não tem o stop que segue o preço nem o filtro do tamanho do intervalo, e fecha às 23h da corretora."),
     "WEB-001": (_s("both", [_c("noise_area", days=14, k=1.0)], [_c("noise_over", days=14, k=1.0)], None) | {"exit_hour": 23},
                 "Só faz sentido em M30, em índices americanos. Usa o capital uma vez, sem a alavancagem até 4 vezes da fonte."),
 }
