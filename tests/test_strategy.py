@@ -94,3 +94,24 @@ def test_noise_area_uses_only_past_sessions():
     assert np.isnan(ind(b, "noise_band", 5, 1.5, 1)[minute < 990]).all()
     for name, args in (("noise_band", (5, 1.0, 1)), ("us_vwap", ())):
         np.testing.assert_allclose(ind(b.head(i + 1), name, *args), ind(b, name, *args)[:i + 1])
+
+
+def test_utc_range_follows_the_american_summer():
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    from tradebrain.indicators import _utc
+    ts = np.arange(1_640_995_200, 1_798_761_600, 86400) + 12 * 3600  # noon on the broker's clock, 2022 to 2026
+    flat = np.ones(len(ts))
+    ny = ZoneInfo("America/New_York")
+    want = [datetime.fromtimestamp(t - 7 * 3600, timezone.utc).replace(tzinfo=ny).timestamp() for t in ts.tolist()]
+    assert _utc(Bars("X", ts, flat, flat, flat, flat, flat)).tolist() == want
+
+
+def test_utc_range_breaks_only_in_its_window():
+    ts = 1_704_153_600 + np.arange(48) * 3600  # broker midnight in winter, 22h UTC
+    close = np.full(48, 100.0)
+    close[2:6] = [101, 102, 101, 100]  # 00h to 04h UTC
+    close[6:20] = 105
+    b = Bars("X", ts, close, close + 0.5, close - 0.5, close, np.ones(48))
+    top = ind(b, "utc_range", 0, 4, 8, 1)
+    assert np.flatnonzero(np.isfinite(top)).tolist() == [*range(6, 14), *range(30, 38)] and top[6] == 102.5 and top[30] == 100.5

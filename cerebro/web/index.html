@@ -466,7 +466,7 @@ function blocoMt5(t) {
     factos([["Entradas iguais", k.parte === null ? "–" : pct(k.parte, 0).replace("+", "")], ["Entradas aqui e no MT5", `${k.nossas} e ${k.mt5}`], ["Fator de lucro aqui", num(t.nosso_fator)], ["Fator de lucro no MT5", num(t.fator)], ["Lucro no MT5", num(t.lucro)], ["Pior queda no MT5", num(t.queda_pct, f1) + "%"]]),
     t.curva.length > 1 ? h("div", { style: "margin-top:14px" }, linhas([{ nome: "Capital no MT5", cor: "--s1", y: t.curva.map((p) => p[1]) }], { altura: 200, base: t.deposito, fmt: (v) => f0.format(v), rotulos: t.curva.map((p) => dia(p[0])) })) : null);
 }
-const NOMES = { n: "Barras", k: "Desvios ou ATR", fast: "Rápida", slow: "Lenta", signal: "Sinal", level: "Nível", pct: "Percentagem", x: "Vezes a média", days: "Dias", bars: "Barras", body: "Corpo (vezes)", start: "Hora de início", hours: "Horas", day: "Dia (0 é segunda)" };
+const NOMES = { n: "Barras", k: "Desvios ou ATR", fast: "Rápida", slow: "Lenta", signal: "Sinal", level: "Nível", pct: "Percentagem", x: "Vezes a média", days: "Dias", bars: "Barras", body: "Corpo (vezes)", start: "Hora de início", hours: "Horas", day: "Dia (0 é segunda)", least: "Mínimo (%)", most: "Máximo (%)", within: "Válido por (horas)", margin: "Margem (ATR)" };
 let vocab = null;
 PAG.montar = async (main, mercado, id) => {
   vocab = vocab || await api("/api/vocabulario");

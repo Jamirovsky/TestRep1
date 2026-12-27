@@ -283,6 +283,36 @@ double BordaHoras(const int lado,const int i,const int start,const int hours)
 bool B_hour_range(const int s,const int i,const int start,const int hours)
   { return(Passa(R[i].close,BordaHoras(s,i,start,hours),s)); }
 
+// UTC a partir de um relógio de corretora 7 horas à frente de Nova Iorque: 2 horas de diferença, ou 3 no verão americano
+long Utc(const int i)
+  {
+   long dia=(long)R[i].time/86400,z=dia+719468,era=z/146097,doe=z-era*146097;
+   long yoe=(doe-doe/1460+doe/36524-doe/146096)/365,doy=doe-(365*yoe+yoe/4-yoe/100),mp=(5*doy+2)/153;
+   long mes=(mp<10 ? mp+3 : mp-9),domingo=doy-(153*mp+2)/5+1-(dia+4)%7;
+   bool verao=((mes>3 && mes<11) || (mes==3 && domingo>=8) || (mes==11 && domingo<1));
+   return((long)R[i].time-(verao ? 3 : 2)*3600);
+  }
+
+bool B_utc_range(const int s,const int i,const int start,const int hours,const int within,const double margin)
+  {
+   long agora=Utc(i);
+   int h=(int)(agora/3600%24),de=-1,ate=-1;
+   if(h<start+hours || h>=start+hours+within) return(false);
+   for(int k=i;k>=0;k--)
+     {
+      long t=Utc(k);
+      if(t/86400!=agora/86400) break;
+      int q=(int)(t/3600%24);
+      if(q<start || q>=start+hours) continue;
+      if(ate<0) ate=k;
+      de=k;
+     }
+   if(de<0) return(false);
+   double atr[];
+   Atr(14,atr);
+   return(Ha(atr[i]) && s*(R[i].close-Extremo(s,de,ate))>margin*atr[i]);
+  }
+
 bool B_range_size(const int s,const int i,const int start,const int hours,const double least,const double most)
   {
    double topo=BordaHoras(1,i,start,hours),fundo=BordaHoras(-1,i,start,hours);

@@ -55,6 +55,7 @@ Campos a mais são ignorados. `spec` só deve existir quando os blocos traduzem 
 | `day_break` | rutura | days: [1, 2, 3, 5, 10] | o fecho rompe o máximo dos 3 dias anteriores | sim |
 | `open_range` | rutura | bars: [1, 2, 4, 8, 12] | o fecho rompe o máximo das primeiras 4 barras do dia | sim |
 | `hour_range` | rutura | start: 0 a 15, hours: [2, 3, 4, 5, 6, 8] | o fecho rompe o máximo feito entre as 08h e as 13h (hora da corretora) | sim |
+| `utc_range` | rutura | start: 0 a 15, hours: [2, 3, 4, 5, 6, 8], within: [2, 4, 6, 8, 12], margin: [0.0, 0.05, 0.1, 0.25] | nas 8 horas seguintes, o fecho rompe o máximo feito entre as 00h e as 04h UTC, com 0,05 ATR de margem; acerta a hora de verão | sim |
 | `range_size` | volatilidade | start e hours como em `hour_range`, least: [0.0, 0.1, 0.2, 0.3, 0.5, 1.0], most: [0.3, 0.5, 1.0, 1.6, 2.5, 5.0] | o intervalo entre as 03h e as 08h mede de 0,3% a 1,6% do preço | não |
 | `noise_area` | rutura | days: [5, 10, 14, 20, 25], k: [0.75, 1.0, 1.25, 1.5] | na sessão de Nova Iorque (16h30 às 23h da corretora), o fecho está acima de 1,25 vezes o movimento normal a essa hora | sim |
 | `noise_over` | rutura | os mesmos | saída da anterior: o fecho volta para dentro da banda ou do VWAP da sessão | sim |
