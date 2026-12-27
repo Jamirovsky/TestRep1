@@ -218,6 +218,16 @@ def test_spread_by_time_of_day():
     assert (stopped.reason, stopped.exit) == ("stop", 3) and stopped.pnl == pytest.approx(-0.01)
 
 
+def test_open_shorts_are_marked_at_the_ask():
+    flat, n = np.full(5, 100.0), 5
+    bars = Bars("X", np.arange(n, dtype=np.int64) * 3600, flat, flat, flat, flat, flat)
+    never, wide = np.zeros(n, dtype=bool), np.full(n, 0.01)
+    spec = {"stop": None, "take_atr": None, "max_hold": None}
+    result = backtest.run(bars, Signals(np.array([0, -1, 0, 0, 0]), never, never, np.ones(n), np.ones(n)), spec, 0.0, spread=(wide, wide))
+    assert result.trades[0].reason == "open" and result.trades[0].exit_price == pytest.approx(101)
+    assert result.equity[-1] == pytest.approx(0.99) and result.trades[0].pnl == pytest.approx(-0.01)
+
+
 def test_breakeven_moves_the_stop_to_the_entry_price():
     spec = {"stop": {"kind": "fixed", "atr": 1.0}, "take_atr": None, "max_hold": None, "breakeven": 1.0}
     bars, sig = hand_made([(100.0, 101.0, 99.0, 100.0), (100.0, 111.0, 95.0, 108.0), (108.0, 109.0, 97.0, 98.0)])

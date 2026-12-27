@@ -55,9 +55,9 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
     n = len(bars)
     start = max(start, 1)
     opens, highs, lows, closes = bars.open, bars.high, bars.low, bars.close
-    ask_open, ask_high, ask_low = opens, highs, lows
+    ask_open, ask_high, ask_low, ask_close = opens, highs, lows, closes
     if spread is not None:
-        ask_open, ask_low = opens * (1 + spread[0]), lows * (1 + spread[1])
+        ask_open, ask_low, ask_close = opens * (1 + spread[0]), lows * (1 + spread[1]), closes * (1 + spread[1])
         ask_high = np.maximum(highs * (1 + spread[1]), ask_open)
     equity, exposure = np.ones(n), np.zeros(n)
     trades: list[Trade] = []
@@ -83,6 +83,7 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
         equity[filled:i] = cash
         price = ask_open[i] if side > 0 else opens[i]
         out_open, out_high, out_low = (opens, highs, lows) if side > 0 else (ask_open, ask_high, ask_low)  # what an exit gets
+        out_close = closes if side > 0 else ask_close
         units = cash * size / price
 
         # The planned exit: first exit signal while holding, the time limit, or the closing hour.
@@ -97,7 +98,7 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
         last = min(planned, n)
 
         # An earlier stop or target inside bars i..last-1.
-        out, out_price = planned, out_open[planned] if planned < n else closes[-1]
+        out, out_price = planned, out_open[planned] if planned < n else out_close[-1]
         hit_stop = hit_take = n
         if stop is not None:
             best = highs[i:last] if side > 0 else -lows[i:last]  # the best price before each bar, times side
@@ -130,18 +131,18 @@ def run(bars: Bars, sig: Signals, spec: dict, cost: float, borrow_per_bar: float
         held = np.arange(1, min(out, n) - i + 1)
         carry = cash * size * (borrow_per_bar if side < 0 else carry_long)
         base = cash - cash * size * cost
-        marks = base + side * units * (closes[i:min(out, n)] - price) - carry * held
+        marks = base + side * units * (out_close[i:min(out, n)] - price) - carry * held
         broke = np.flatnonzero(marks <= RUIN)
         if len(broke):  # a short lost everything: the position is liquidated and trading ends
             out = i + broke[0]
             equity[i:out], equity[out:] = marks[:broke[0]], RUIN
-            exposure[i:out] = side * units * closes[i:out] / marks[:broke[0]]
-            trades.append(Trade(side, int(i), int(out), float(price), float(closes[out]), float(size), RUIN / cash - 1, "ruin"))
+            exposure[i:out] = side * units * out_close[i:out] / marks[:broke[0]]
+            trades.append(Trade(side, int(i), int(out), float(price), float(out_close[out]), float(size), RUIN / cash - 1, "ruin"))
             return Result(equity, exposure, trades, None)
         equity[i:min(out, n)] = marks
-        exposure[i:min(out, n)] = side * units * closes[i:min(out, n)] / marks
+        exposure[i:min(out, n)] = side * units * out_close[i:min(out, n)] / marks
         if out >= n:  # still open when the data ends
-            trades.append(Trade(side, int(i), None, float(price), float(closes[-1]), float(size), float(marks[-1] / cash - 1), "open"))
+            trades.append(Trade(side, int(i), None, float(price), float(out_close[-1]), float(size), float(marks[-1] / cash - 1), "open"))
             pending = "exit" if planned == n and reason else None
             return Result(equity, exposure, trades, pending)
         days = out - i + (1 if inside else 0)

@@ -44,13 +44,15 @@ def _com(spec: dict, escolhas) -> dict | None:
         return None
 
 
-def _sensibilidade(lab: Lab, spec: dict, base: float) -> list[tuple[float, tuple, list]]:
-    """Os botões da estratégia, do que mais mexe no resultado para o que menos mexe."""
-    out = []
+def _sensibilidade(lab: Lab, spec: dict, base: float) -> tuple[list[tuple[float, tuple, list]], dict[str, tuple[dict, float]]]:
+    """(os botões da estratégia, do que mais mexe no resultado para o que menos mexe, o que se tentou para o saber)"""
+    out, sondas = [], {}
     for caminho, grelha in knobs(spec):
-        notas = [lab.dev_score(s) for v in _valores(spec, caminho, grelha, 1) if (s := _com(spec, [(caminho, v)]))]
+        perto = [s for v in _valores(spec, caminho, grelha, 1) if (s := _com(spec, [(caminho, v)]))]
+        notas = [lab.dev_score(s) for s in perto]
+        sondas |= {spec_id(s): (s, n) for s, n in zip(perto, notas)}
         out.append((max((abs(n - base) for n in notas), default=0.0), caminho, grelha))
-    return sorted(out, key=lambda x: -x[0])
+    return sorted(out, key=lambda x: -x[0]), sondas
 
 
 def otimizar(lab: Lab, spec: dict, avancar: Callable[[int, int, dict], None] = lambda *_: None,
@@ -61,7 +63,7 @@ def otimizar(lab: Lab, spec: dict, avancar: Callable[[int, int, dict], None] = l
     """
     spec = normalize(spec)
     base = lab.dev_score(spec)
-    botoes = _sensibilidade(lab, spec, base)
+    botoes, sondas = _sensibilidade(lab, spec, base)
     if not botoes:
         return None
     eixos = botoes[:2]
@@ -91,6 +93,8 @@ def otimizar(lab: Lab, spec: dict, avancar: Callable[[int, int, dict], None] = l
         t = lab.develop(spec)
         faixas[spec_id(spec)] = (spec, base, t.returns, t.market, t.per_year)
 
+    tentadas = sondas | {sid: (s, nota) for sid, (s, nota, *_) in faixas.items()}
+
     # O planalto: cada combinação vale metade o que pontua e metade o que pontuam as vizinhas testadas.
     robustas = {}
     for sid, (s, nota, *_) in faixas.items():
@@ -103,10 +107,10 @@ def otimizar(lab: Lab, spec: dict, avancar: Callable[[int, int, dict], None] = l
     for celula in mapa:
         celula["robusta"] = robustas[celula["id"]]
     return {"antes": {"id": spec_id(spec), "nota": base}, "depois": {"id": escolhida, "nota": faixas[escolhida][1], "spec": faixas[escolhida][0]},
-            "pico": {"id": pico, "nota": faixas[pico][1]}, "testadas": len(faixas),
+            "pico": {"id": pico, "nota": faixas[pico][1]}, "testadas": len(tentadas),
             "eixos": [{"nome": rotulo(spec, c), "valores": v} for (_, c, _), v in zip(eixos, largos)], "mapa": mapa,
             "walk_forward": walk_forward(faixas, spec_id(spec)), "monte_carlo": monte_carlo(lab, faixas[escolhida][0]),
-            "tentadas": [(s, nota) for s, nota, *_ in faixas.values()]}
+            "tentadas": list(tentadas.values())}
 
 
 def walk_forward(faixas: dict, original: str) -> dict:

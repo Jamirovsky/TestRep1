@@ -501,6 +501,11 @@ void OnTick()
             if(EmpateATR>0 && lado*(melhor-entrada)>=EmpateATR*medida)
                novo=(lado>0 ? MathMax(novo,entrada) : MathMin(novo,entrada));
             novo=Acerta(novo);
+            if(lado*(novo-atual)>_Point/2 && lado*(SymbolInfoDouble(_Symbol,lado>0 ? SYMBOL_BID : SYMBOL_ASK)-novo)<=0)
+              {
+               ordem.PositionClose(bilhete);    // o preço já passou o stop novo, e a corretora recusava-o
+               return;
+              }
             if(atual==0 || lado*(novo-atual)>_Point/2)
                ordem.PositionModify(bilhete,novo,PositionGetDouble(POSITION_TP));
            }

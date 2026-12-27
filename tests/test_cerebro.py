@@ -60,6 +60,13 @@ def test_a_ideia_por_examinar_nao_mostra_dados_selados(of):
     assert of.ficha(sid, "demo-H1")["curva_selada"] is None
 
 
+def test_as_sondas_da_otimizacao_tambem_contam(of, monkeypatch):
+    mercado_inventado(of, barras=6000)
+    monkeypatch.setattr("cerebro.otimizar.COMBINACOES", 3)
+    r = otimizar(of.lab("demo-H1"), CLASSICS[2])
+    assert {spec_id(s) for s in neighbours(CLASSICS[2])} <= {spec_id(s) for s, _ in r["tentadas"]} and r["testadas"] == len(r["tentadas"])
+
+
 def test_a_otimizacao_so_ve_desenvolvimento_e_conta_as_tentativas(of):
     mercado_inventado(of, barras=6000)
     lab = of.lab("demo-H1")
