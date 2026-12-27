@@ -316,8 +316,9 @@ class Memory:
             self.db.execute("INSERT INTO journal (universe, run_id, author, text, at) VALUES (?, ?, ?, ?, ?)",
                             (universe, run_id, author, text, now()))
 
-    def journal(self, universe: str | None = None, limit: int = 50) -> list[dict]:
-        return self._rows("SELECT * FROM journal WHERE ?1 IS NULL OR universe = ?1 ORDER BY id DESC LIMIT ?2", universe, limit)
+    def journal(self, universe: str | None = None, limit: int = 50, author: str | None = None) -> list[dict]:
+        return self._rows("SELECT * FROM journal WHERE (?1 IS NULL OR universe = ?1) AND (?3 IS NULL OR author = ?3)"
+                          " ORDER BY id DESC LIMIT ?2", universe, limit, author)
 
     # -- paper accounts
 

@@ -191,7 +191,15 @@ def cmd_autopilot(ws, a):
 
 def cmd_ask(ws, a):
     from .assistant import respond
-    print(respond(ws, " ".join(a.words))["text"])
+    reply = respond(ws, " ".join(a.words))
+    print("\n".join([reply["text"], *(f"  [{x['done']}]" for x in reply["links"] if "done" in x)]))
+
+
+def cmd_claude(ws, a):
+    from .claude import switch
+    switch(ws, a.state == "on")
+    print("Now you can talk freely. What you say, and what Claude looks up here to answer, is sent to Anthropic on your own account." if a.state == "on" else
+          "Off. What you say stays on this computer.")
 
 
 def cmd_serve(ws, a):
@@ -237,6 +245,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--steps", type=int, help="do at most this many things")
     p.add_argument("--forever", action="store_true", help="when done, wait for new prices and carry on")
     add(commands, "ask", cmd_ask, "talk to it, e.g. tradebrain ask what have you learned").add_argument("words", nargs="+")
+    add(commands, "claude", cmd_claude, "talk freely, through Claude and your own Anthropic account").add_argument("state", choices=["on", "off"])
     p = add(commands, "research", cmd_research, "invent and test new strategies")
     market(p), p.add_argument("--generations", type=int, default=20), p.add_argument("--batch", type=int, default=40)
     p.add_argument("--exams", type=int, help="most holdout looks to spend (default 3, or 1 with --develop)")

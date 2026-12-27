@@ -125,6 +125,8 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 12px; font-s
 .talk { max-height: 420px; overflow-y: auto; display: grid; gap: 10px; align-content: start; margin-bottom: 14px; }
 .talk div { max-width: 85%; padding: 8px 14px; border-radius: 12px; background: var(--wash); overflow-wrap: anywhere; justify-self: start; }
 .talk .you { justify-self: end; background: var(--action); color: var(--action-ink); }
+.talk small { display: block; margin-top: 4px; color: var(--ink-2); }
+.talk .wait { color: var(--ink-2); }
 .talk a { display: inline-block; margin: 4px 12px 0 0; font-weight: 550; text-underline-offset: 3px; }
 .did { max-height: 560px; overflow-y: auto; }
 .say { display: flex; gap: 8px; }
@@ -383,10 +385,10 @@ const DID = { ...DOING, update: "New prices", "paper-review": "Paper account rev
 const MAY = [["update_data", "Fetch new prices", "From Yahoo and Binance, for markets it already has"], ["add_markets", "Add markets", "When everything loaded is studied out"], ["open_paper", "Open and close paper accounts", "Pretend money only"]];
 const clock = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function speak(words) {
+function speak(words, lang) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
-  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(words), { lang: "en-US" }));
+  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(words), { lang }));
 }
 
 async function homePage() {
@@ -397,18 +399,26 @@ async function homePage() {
   const talk = h("div", { class: "talk", role: "log", "aria-label": "Conversation", tabindex: 0 });
   const studies = h("div"), did = h("div", { class: "did", tabindex: 0, role: "region", "aria-label": "What it has done" }), reality = h("p", { class: "muted", style: "margin:14px 0 0" });
   const wishes = h("p", { class: "muted", style: "margin:12px 0 0" });
-  const input = h("input", { "aria-label": "Talk to the brain", placeholder: "Ask or tell me something", autocomplete: "off", maxlength: 1000 });
+  const input = h("input", { "aria-label": "Talk to the brain", placeholder: "Ask or tell me something", autocomplete: "off", maxlength: 4000 });
   const aloud = h("input", { type: "checkbox", onchange: (e) => { store.set("aloud", e.target.checked ? "1" : ""); if (!e.target.checked) window.speechSynthesis?.cancel(); } });
   aloud.checked = store.get("aloud") === "1";
   const boxes = Object.fromEntries(MAY.map(([k]) => [k, h("input", { type: "checkbox", onchange: act(async (e) => { await api("/api/autopilot", { [k]: e.target.checked }); }) })]));
-  let last = { on: false }, heard = "", drawn = "";
+  const claude = h("input", { type: "checkbox", onchange: act(async (e) => { await api("/api/claude", { on: e.target.checked }); await refresh(); }) });
+  let last = { on: false }, heard = "", drawn = "", waiting = "";
+  const lang = () => (last.claude ? navigator.language : "en-US");   // the built-in commands are English
 
   async function ask(words, spoken) {
     if (!words.trim()) return;
+    if (waiting) throw new Error("I am still answering your last message.");
     input.value = "";
-    const reply = await api("/api/say", { text: words });
-    if (aloud.checked || spoken) speak(reply.text);
-    if (reply.intent === "add" || reply.intent === "pack") await loadUniverses();
+    waiting = words;
+    try {
+      paint(last);
+      const reply = await api("/api/say", { text: words });
+      if (aloud.checked || spoken) speak(reply.text, lang());
+      talk.closest(".panel")?.querySelector(":scope > .error")?.remove();   // "I am still answering"
+      if (["add", "pack", "claude"].includes(reply.intent)) await loadUniverses();
+    } catch (err) { input.value ||= words; throw err; } finally { waiting = ""; }
     await refresh();
   }
   const Listener = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -416,7 +426,7 @@ async function homePage() {
   const mic = Listener && h("button", { type: "button", "aria-pressed": "false", onclick: act(async () => {
     if (ear) return ear.stop();
     const panel = talk.closest(".panel"), fail = (text) => { panel.querySelector(":scope > .error")?.remove(); panel.append(h("div", { class: "error", role: "alert" }, text)); };
-    ear = Object.assign(new Listener(), { lang: "en-US", interimResults: true });
+    ear = Object.assign(new Listener(), { lang: lang(), interimResults: true });
     const rest = () => { ear = null; mic.textContent = "Speak"; mic.classList.remove("listening"); mic.setAttribute("aria-pressed", "false"); };
     ear.onresult = (e) => { const r = e.results[e.results.length - 1]; input.value = r[0].transcript; if (r.isFinal) ask(r[0].transcript, true).catch((err) => fail(err.message)); };
     ear.onerror = (e) => { if (!["no-speech", "aborted"].includes(e.error)) fail(e.error === "not-allowed" ? "The browser is not letting me use the microphone." : `I could not hear you (${e.error}).`); };
@@ -442,11 +452,14 @@ async function homePage() {
     const asked = [avoid.length && `avoid ${avoid.join(", ")}`,
       favour.length && `favour ${favour.join(", ")}`, d.focus && `study ${d.focus} first`].filter(Boolean);
     wishes.textContent = asked.length ? `You asked me to ${asked.join("; ")}. Say “forget my preferences” to undo that.` : "";
-    const said = JSON.stringify(d.messages.map((m) => m.id));
+    if (!claude.disabled) claude.checked = d.claude;
+    const said = JSON.stringify([d.messages.map((m) => m.id), waiting]);
     if (said !== heard) {
       heard = said;
-      talk.replaceChildren(...(d.messages.length ? d.messages.map((m) => h("div", { class: m.who }, m.text, m.links.map((l) => h("a", { href: "#/strategy/" + l.strategy, onclick: () => choose(l.universe) }, l.label)))) :
-        [h("div", {}, "Hello. Ask me anything about the research, or just press start.")]));
+      const bubble = (m) => h("div", { class: m.who }, m.text, m.links.map((l) => (l.done ? h("small", {}, "Done: " + l.done) :
+        h("a", { href: "#/strategy/" + l.strategy, onclick: () => choose(l.universe) }, l.label))));
+      talk.replaceChildren(...(d.messages.length || waiting ? d.messages.map(bubble) : [h("div", {}, "Hello. Ask me anything about the research, or just press start.")]));
+      if (waiting) talk.append(...(d.messages.at(-1)?.who === "you" ? [] : [h("div", { class: "you" }, waiting)]), h("div", { class: "wait" }, "Thinking…"));
       talk.scrollTop = talk.scrollHeight;
     }
     const rest = JSON.stringify([d.studies, d.activity, d.reality]);
@@ -463,7 +476,7 @@ async function homePage() {
   async function refresh() { paint(await api("/api/home")); }
 
   const greet = await api("/api/hello", {});
-  if (greet.text && aloud.checked) speak(greet.text);
+  if (greet.text && aloud.checked) speak(greet.text, "en-US");
   await refresh();
   const loop = async () => {
     if (!orb.isConnected) { ear?.abort(); return; }   // another page was opened
@@ -479,6 +492,8 @@ async function homePage() {
         h("section", { class: "panel" }, h("h2", {}, "Conversation"), talk,
           h("form", { class: "say", onsubmit: act(() => ask(input.value)) }, input, mic, h("button", { class: "primary" }, "Send")),
           h("div", { class: "chips" }, ["Brief me", "Why?", "Best strategies", "Is it luck?", "Paper accounts", "Help"].map((x) => h("button", { type: "button", onclick: act(() => ask(x)) }, x))),
+          h("label", { class: "switch", style: "padding-bottom:0" }, claude, h("span", {}, "Talk freely, through Claude",
+            h("small", {}, "Say anything, in any language. Your messages, and the results Claude looks up here to answer them, are sent to Anthropic on your own API account, which charges for each answer."))),
           window.speechSynthesis && h("label", { class: "switch", style: "padding-bottom:0" }, aloud, h("span", {}, "Speak answers aloud")),
           mic && h("p", { class: "muted", style: "margin:8px 0 0;font-size:13px" }, "The Speak button uses your browser's speech recognition. Some browsers, such as Chrome, send the recording to their own online service.")),
         h("section", { class: "panel" }, h("h2", {}, "Markets"), studies, reality)),
