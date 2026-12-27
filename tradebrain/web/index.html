@@ -34,6 +34,7 @@ p { margin: 0 0 12px; max-width: 68ch; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trades td { white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+main:focus-visible { outline: none; } /* focused by us when the page changes, never by Tab */
 
 header { background: var(--surface); border-bottom: 1px solid var(--border); }
 .bar { max-width: 1120px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; min-height: 56px; }
