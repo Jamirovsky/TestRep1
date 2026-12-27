@@ -6,7 +6,7 @@ What is stored, and what Claude is told, keeps the English names used in the cod
 from __future__ import annotations
 
 FAMILIES = {"trend": "tendência", "momentum": "momento", "breakout": "rutura", "reversion": "reversão",
-            "volatility": "volatilidade", "volume": "volume"}
+            "volatility": "volatilidade", "volume": "volume", "pattern": "padrão", "session": "horário"}
 MODES = {"long": "Compra", "short": "Venda", "both": "Compra e venda"}
 STATUS = {"validated": "validada", "promising": "promissora", "idea": "ideia", "failed": "falhou", "rejected": "rejeitada"}
 ORDERS = {"buy": "comprar", "sell short": "vender a descoberto", "exit": "fechar"}

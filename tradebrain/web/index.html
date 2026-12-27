@@ -636,7 +636,9 @@ const pages = {
       spec.stop ? field("Distância", pick(vocabulary.stop_atr, spec.stop.atr, (v) => { spec.stop.atr = v; }, (v) => `${v.toLocaleString("pt-PT")} ATR`)) : "",
       field("Alvo", pick(vocabulary.take_atr, spec.take_atr, (v) => { spec.take_atr = v; }, maybe((v) => `${v.toLocaleString("pt-PT")} ATR`))),
       field("Limite de tempo", pick(vocabulary.max_hold, spec.max_hold, (v) => { spec.max_hold = v; }, maybe((v) => `${v} barras`))),
-      field("Volatilidade a visar", pick(vocabulary.vol_target, spec.vol_target, (v) => { spec.vol_target = v; }, maybe((v) => `${Math.round(v * 100)}% ao ano`))));
+      field("Volatilidade a visar", pick(vocabulary.vol_target, spec.vol_target, (v) => { spec.vol_target = v; }, maybe((v) => `${Math.round(v * 100)}% ao ano`))),
+      field("Fecha às", pick(vocabulary.exit_hour, spec.exit_hour ?? null, (v) => { spec.exit_hour = v; }, maybe((v) => `${v}h`))),
+      spec.stop ? field("Stop na entrada após", pick(vocabulary.breakeven, spec.breakeven ?? null, (v) => { spec.breakeven = v; }, maybe((v) => `${v.toLocaleString("pt-PT")} ATR`))) : "");
     paintStop();
     return [h("h1", {}, from ? "Editar uma cópia" : "Construir uma estratégia"),
       h("p", { class: "muted", style: "margin-top:8px" }, "Junta blocos numa ideia tua. O cérebro testa-a, guarda-a e pode desenvolvê-la."),

@@ -15,7 +15,7 @@ import numpy as np
 
 from . import backtest
 from .data import Bars, bars_per_year, iso
-from .strategy import (BLOCKS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
+from .strategy import (BLOCKS, EXTRAS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
                        spec_id)
 from .words import count, num
 
@@ -130,13 +130,17 @@ def max_drawdown(r: np.ndarray) -> float:
 class Lab:
     """Runs strategies over one universe, keeping development and holdout apart."""
 
-    def __init__(self, bars: list[Bars], holdout_start: int, cost_bps: float, borrow_annual: float):
+    def __init__(self, bars: list[Bars], holdout_start: int, cost_bps: float, borrow_annual: float,
+                 costs: dict[str, dict] | None = None):
         self.full = bars
         self.holdout_start = holdout_start
         self.cost = cost_bps / 1e4
         self.borrow_annual = borrow_annual
+        self.costs = costs or {}  # symbol -> what this broker charges for it, where that is known
         self.per_year = float(np.median([bars_per_year(b.ts) for b in bars]))
+        self._spreads: dict[int, tuple[np.ndarray, np.ndarray]] = {}  # by bars, which live as long as the lab
         self._measured: dict[str, tuple[float, np.ndarray]] = {}
+        self.latest: tuple[str, Track] | None = None  # the last strategy measured, for whoever is watching
         self.dev = []
         for b in bars:
             cut = int(np.searchsorted(b.ts, holdout_start))
@@ -148,6 +152,26 @@ class Lab:
 
     # -- running
 
+    def run(self, spec: dict, b: Bars, start: int = 1, cost_multiple: float = 1.0) -> backtest.Result:
+        """One symbol, at that symbol's own costs."""
+        own = self.costs.get(b.symbol, {})
+        cost, spread = own["fill_bps"] / 1e4 if "fill_bps" in own else self.cost, None
+        if "spread_day" in own:  # the spread is charged by the hour, so what is left per fill is slippage and commission
+            cost, spread = own["other_bps"] / 1e4, tuple(cost_multiple * s for s in self._spread(b, own["spread_day"]))
+        return backtest.run(b, signals(spec, b, self.per_year), spec, cost * cost_multiple,
+                            own.get("short_annual", self.borrow_annual) / self.per_year, start,
+                            own.get("long_annual", 0.0) / self.per_year, spread)
+
+    def _spread(self, b: Bars, day: list[float]) -> tuple[np.ndarray, np.ndarray]:
+        """(at the open, on average inside) for each bar, from the spread in basis points of each quarter hour of the day."""
+        if id(b) not in self._spreads:
+            quarter = b.ts // 900 % 96
+            covered = int(np.clip(np.median(np.diff(b.ts)) // 900, 1, 96))
+            rates = np.array(day) / 1e4
+            inside = np.mean([np.roll(rates, -k) for k in range(covered)], axis=0)
+            self._spreads[id(b)] = rates[quarter], inside[quarter]
+        return self._spreads[id(b)]
+
     def track(self, spec: dict, bars: list[Bars], starts: list[int], cost_multiple: float = 1.0) -> Track:
         results, series = {}, {}
         used = [(b, s) for b, s in zip(bars, starts) if s < len(b)]
@@ -158,8 +182,7 @@ class Lab:
         market = ours.copy()
         held = []
         for row, (b, s) in enumerate(used):
-            sig = signals(spec, b, self.per_year)
-            res = backtest.run(b, sig, spec, self.cost * cost_multiple, self.borrow_annual / self.per_year, s)
+            res = self.run(spec, b, s, cost_multiple)
             hold = b.close / np.concatenate([[b.open[0]], b.close[:-1]]) - 1
             hold[s] = b.close[s] / b.open[s] - 1
             at = np.searchsorted(timeline, b.ts[s:])
@@ -203,6 +226,7 @@ class Lab:
         found = self._measured.get(sid)
         if found is None:
             track = self.develop(spec)
+            self.latest = sid, track
             shape = track.returns - track.returns.mean()
             size = float(np.linalg.norm(shape))
             found = self.score(spec, track), (shape / size if size > 1e-12 else shape * 0).astype(np.float32)
@@ -278,6 +302,7 @@ def knobs(spec: dict) -> list[tuple[tuple, list]]:
         out.append((("stop", "atr"), STOP_ATR))
     out += [((k,), grid) for k, grid in (("take_atr", TAKE_ATR), ("max_hold", MAX_HOLD), ("vol_target", VOL_TARGET))
             if spec[k] is not None]
+    out += [((k,), grid) for k, grid in EXTRAS.items() if k in spec]
     return out
 
 

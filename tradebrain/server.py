@@ -22,7 +22,8 @@ from . import claude, data
 from .assistant import respond
 from .autopilot import ALLOWED, Autopilot, briefing, study
 from .memory import now
-from .strategy import MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET
+from .strategy import (BREAKEVEN, EXIT_HOUR, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
+                       VOL_TARGET)
 from .workspace import Workspace, vocabulary
 
 MAX_BODY = 64 * 1024
@@ -36,6 +37,8 @@ class Worker:
 
     The autopilot steps aside as soon as you ask for something; its results so far are kept.
     """
+
+    workspace = Workspace
 
     def __init__(self, home):
         self.home, self.wake = home, threading.Condition()
@@ -92,7 +95,7 @@ class Worker:
                 job, self.job, self.interrupt = self.job, None, False
             if self.closing:
                 return
-            workspace = Workspace(self.home)
+            workspace = self.workspace(self.home)
             try:
                 pause = self._ask_for(workspace, *job) if job else self._autopilot(workspace)
             finally:
@@ -164,7 +167,7 @@ def create_universe(ws, job, query, body):
 
 def get_vocabulary(ws, job, query, body):
     return {"blocks": vocabulary(), "modes": MODES, "stop_kinds": STOP_KINDS, "stop_atr": STOP_ATR, "take_atr": TAKE_ATR,
-            "max_hold": MAX_HOLD, "vol_target": VOL_TARGET, "max_entry": MAX_ENTRY, "max_exit": MAX_EXIT}
+            "max_hold": MAX_HOLD, "vol_target": VOL_TARGET, "exit_hour": EXIT_HOUR, "breakeven": BREAKEVEN, "max_entry": MAX_ENTRY, "max_exit": MAX_EXIT}
 
 
 def brain_state(ws, job, query, body):
@@ -300,6 +303,7 @@ ROUTES = [(method, re.compile(pattern), fn) for method, pattern, fn in [
 
 class Handler(BaseHTTPRequestHandler):
     server: "App"
+    routes, package, workspace = ROUTES, "tradebrain", Workspace
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
@@ -329,16 +333,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self._trusted(method):
             return self._reply(403, {"error": "pedido recusado"})
         if method == "GET" and url.path == "/":
-            page = files("tradebrain").joinpath("web/index.html").read_bytes()
+            page = files(self.package).joinpath("web/index.html").read_bytes()
             return self._reply(200, page, "text/html; charset=utf-8")
-        for verb, pattern, fn in ROUTES:
+        for verb, pattern, fn in self.routes:
             match = pattern.fullmatch(url.path)
             if verb == method and match:
                 return self._call(fn, match.groups(), {k: v[0] for k, v in parse_qs(url.query).items()}, raw)
         self._reply(404, {"error": "não encontrado"})
 
     def _call(self, fn, groups, query, raw) -> None:
-        workspace = Workspace(self.server.home)
+        workspace = self.workspace(self.server.home)
         try:
             body = json.loads(raw) if raw else {}
             if not isinstance(body, dict):
@@ -375,9 +379,9 @@ class Handler(BaseHTTPRequestHandler):
 class App(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, home, port: int):
-        super().__init__(("127.0.0.1", port), Handler)
-        self.home, self.job = home, Worker(home)
+    def __init__(self, home, port: int, handler=Handler, worker=Worker):
+        super().__init__(("127.0.0.1", port), handler)
+        self.home, self.job = home, worker(home)
 
     def server_close(self) -> None:
         super().server_close()

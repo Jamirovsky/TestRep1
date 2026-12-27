@@ -21,13 +21,18 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
             side = held["side"]
             signalled = (sig.exit_long if side > 0 else sig.exit_short)[t - 1]
             timed = spec["max_hold"] and t - held["i"] >= spec["max_hold"]
-            if signalled or timed:
+            hour = spec.get("exit_hour")
+            clock = hour is not None and any(  # did the clock pass the closing hour since the entry bar opened?
+                x % 86400 == hour * 3600 for x in range(int(bars.ts[held["i"]]) + 3600, int(bars.ts[t]) + 1, 3600))
+            if signalled or timed or clock:
                 cash = held["value"](o, t - held["i"]) - held["units"] * o * cost
                 trades.append((held["i"], t, side, o))
                 held = None
         if held is None and t >= max(start, 1) and sig.entry[t - 1]:
             size, atr = sig.size[t - 1], sig.atr[t - 1]
-            if np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
+            late = spec.get("exit_hour") is not None and any(
+                x % 86400 == spec["exit_hour"] * 3600 for x in range(int(bars.ts[t - 1]) + 3600, int(bars.ts[t]) + 1, 3600))
+            if not late and np.isfinite(size) and (np.isfinite(atr) or not (stop or take)):
                 side, units, before = int(sig.entry[t - 1]), cash * size / o, cash
                 value = lambda p, days, side=side, units=units, before=before, size=size, o=o: (
                     before - before * size * cost + side * units * (p - o) - (before * size * borrow * days if side < 0 else 0))
@@ -37,6 +42,8 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
             if stop:
                 anchor = held["best"] if stop["kind"] == "trail" else held["entry"]
                 level = anchor - side * stop["atr"] * atr
+                if spec.get("breakeven") and side * (held["best"] - held["entry"]) >= spec["breakeven"] * atr:
+                    level = max(level, held["entry"]) if side > 0 else min(level, held["entry"])
                 if side > 0 and l <= level:
                     price = min(o, level)
                 if side < 0 and h >= level:
@@ -60,6 +67,7 @@ def slow_engine(bars, sig, spec, cost, borrow, start):
 def random_specs(count, seed):
     brain = Brain.__new__(Brain)
     brain.rng = np.random.default_rng(seed)
+    brain.daily = False
     brain.weights = {role: {k: 1.0 for k, b in BLOCKS.items() if role == "entry" or b.directional} for role in ("entry", "exit")}
     out = list(CLASSICS)
     while len(out) < count:
@@ -91,6 +99,26 @@ def test_matches_slow_engine(seed):
     assert reasons == {"signal", "time", "stop", "target", "open"}
 
 
+@pytest.mark.parametrize("seed", [1, 2])
+def test_matches_slow_engine_on_hourly_bars(seed):
+    """Closing hours and hourly ranges need a clock, and markets that shut at night and at weekends."""
+    raw, reasons, ranged = synthetic("X", seed, n=900), set(), 0
+    hours = np.array([h for h in range(3 * len(raw)) if h // 24 % 7 < 5 and h % 24 not in (22, 23, 0)][:len(raw)])
+    bars = Bars("X", hours * 3600, raw.open, raw.high, raw.low, raw.close, raw.volume)
+    ranges = [normalize({"mode": "both", "entry": [{"block": "hour_range", "params": {"start": 3, "hours": 5}}],
+                         "stop": {"kind": kind, "atr": 2}, "breakeven": 1, "exit_hour": hour}) for kind in ("fixed", "trail") for hour in (0, 21)]
+    clocked = [s for s in SPECS if s.get("exit_hour") is not None or s.get("breakeven")]
+    assert len(clocked) > 20
+    for spec in ranges + clocked:
+        sig = signals(spec, bars, 6000)
+        fast, (equity, trades) = backtest.run(bars, sig, spec, COST, BORROW), slow_engine(bars, sig, spec, COST, BORROW, 1)
+        np.testing.assert_allclose(fast.equity, equity, rtol=1e-9, err_msg=str(spec))
+        assert [(t.entry, t.exit, t.side) for t in fast.trades if t.exit is not None] == [t[:3] for t in trades], spec
+        reasons |= {t.reason for t in fast.trades}
+        ranged += len(trades) if spec in ranges else 0
+    assert "hour" in reasons and ranged > 50
+
+
 def test_never_sees_the_future():
     """Cutting off later bars must not change any earlier decision or result."""
     full = synthetic("X", 5, n=800)
@@ -107,7 +135,7 @@ def test_never_sees_the_future():
 def test_pending_order_is_what_happens_next():
     """What the engine says it will do at the next open is what it does once that bar exists."""
     full, seen = synthetic("X", 6, n=600), set()
-    for spec in SPECS[:60]:
+    for spec in [s for s in SPECS if "exit_hour" not in s][:60]:  # the clock closes those, not a waiting order
         sig = signals(spec, full, 365.25)
         whole = backtest.run(full, sig, spec, COST, BORROW)
         opened = {t.entry: t.side for t in whole.trades}
@@ -120,7 +148,7 @@ def test_pending_order_is_what_happens_next():
                 assert cut in closed, spec
             elif pending:
                 assert opened.get(cut) == {"buy": 1, "sell short": -1}[pending], spec
-            else:
+            else:  # a closing hour is not a decision made at a bar's close, so nothing is waiting
                 assert cut not in closed and cut not in opened, spec
     assert seen == {None, "buy", "sell short", "exit"}
 
@@ -169,3 +197,39 @@ def test_indicator_cache_survives_threads(monkeypatch):
     with ThreadPoolExecutor(8) as pool:
         for n, got in pool.map(lambda i: (5 + i % 20, indicators.ind(bars, "sma", 5 + i % 20)), range(4000)):
             np.testing.assert_array_equal(got, want[n])
+
+
+def test_spread_by_time_of_day():
+    """Longs pay the spread going in, shorts coming out, and a wide ask alone can stop a short."""
+    n = 8
+    flat = np.full(n, 100.0)
+    bars = Bars("X", np.arange(n, dtype=np.int64) * 3600, flat, flat + 0.1, flat - 0.1, flat, flat)
+    spec = {"mode": "both", "entry": [], "exit": [], "stop": None, "take_atr": None, "max_hold": 2, "vol_target": None}
+
+    def go(side, wide_bar, stop=None):
+        entry = np.zeros(n, dtype=int)
+        entry[1] = side  # filled at the open of bar 2, out at the open of bar 4
+        never, wide = np.zeros(n, dtype=bool), np.where(np.arange(n) == wide_bar, 0.01, 0.0)
+        return backtest.run(bars, Signals(entry, never, never, np.ones(n), np.ones(n)), spec | {"stop": stop}, 0.0, spread=(wide, wide)).trades[0]
+
+    assert go(1, 2).pnl == pytest.approx(-0.01 / 1.01) and go(1, 4).pnl == 0
+    assert go(-1, 2).pnl == 0 and go(-1, 4).pnl == pytest.approx(-0.01)
+    stopped = go(-1, 3, {"kind": "fixed", "atr": 0.5})
+    assert (stopped.reason, stopped.exit) == ("stop", 3) and stopped.pnl == pytest.approx(-0.01)
+
+
+def test_open_shorts_are_marked_at_the_ask():
+    flat, n = np.full(5, 100.0), 5
+    bars = Bars("X", np.arange(n, dtype=np.int64) * 3600, flat, flat, flat, flat, flat)
+    never, wide = np.zeros(n, dtype=bool), np.full(n, 0.01)
+    spec = {"stop": None, "take_atr": None, "max_hold": None}
+    result = backtest.run(bars, Signals(np.array([0, -1, 0, 0, 0]), never, never, np.ones(n), np.ones(n)), spec, 0.0, spread=(wide, wide))
+    assert result.trades[0].reason == "open" and result.trades[0].exit_price == pytest.approx(101)
+    assert result.equity[-1] == pytest.approx(0.99) and result.trades[0].pnl == pytest.approx(-0.01)
+
+
+def test_breakeven_moves_the_stop_to_the_entry_price():
+    spec = {"stop": {"kind": "fixed", "atr": 1.0}, "take_atr": None, "max_hold": None, "breakeven": 1.0}
+    bars, sig = hand_made([(100.0, 101.0, 99.0, 100.0), (100.0, 111.0, 95.0, 108.0), (108.0, 109.0, 97.0, 98.0)])
+    trade = backtest.run(bars, sig, spec, 0.0).trades[0]
+    assert (trade.exit, trade.exit_price, trade.reason) == (2, 100.0, "stop")

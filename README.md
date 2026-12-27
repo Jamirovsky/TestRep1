@@ -1,5 +1,7 @@
 # TradeBrain
 
+> **Cérebro**: a plataforma visual por cima deste motor, ligada ao MetaTrader 5. Ver [docs/cerebro.md](docs/cerebro.md).
+
 Um cérebro de pesquisa de trading que trabalha sozinho. Escolhe mercados, inventa estratégias, testa-as
 com honestidade, segue as melhores com dinheiro fictício, lembra-se de tudo, e conta-te o que fez e
 porquê. Corre no teu computador, com uma aplicação no navegador e uma linha de comandos.
@@ -92,8 +94,8 @@ mercado, procurar um mercado novo, descansar. Todos os mercados passam pelo mesm
 que a sorte sozinha conseguiria ali, examina as melhores ideias, e depois deixa-o em paz até haver preços
 novos. Três botões no Início controlam o que pode fazer sem perguntar.
 
-**Inventar.** Uma estratégia é uma pequena receita feita de 14 blocos (tendência, momento, rutura,
-reversão, volatilidade, volume), mais saídas, stops, alvos e tamanho das posições. O cérebro começa por
+**Inventar.** Uma estratégia é uma pequena receita feita de 26 blocos (tendência, momento, rutura,
+reversão, volatilidade, volume, padrões, horário), mais saídas, stops, alvos e tamanho das posições. O cérebro começa por
 ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
 
 **Não andar às voltas.** Guarda a melhor estratégia *de cada tipo*, e:
