@@ -166,10 +166,10 @@ const num = (x, f = f2) => x === null || x === undefined ? "–" : f.format(x);
 const pct = (x, d = 1) => x === null || x === undefined ? "–" : (x > 0 ? "+" : "") + nf(d).format(x * 100) + "%";
 const TF = { "15m": "M15", "30m": "M30", "1h": "H1", "4h": "H4", "1d": "D1", "5m": "M5" };
 const cor = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const ETAPAS = { parado: "Em pausa", pensar: "A decidir o próximo passo", atualizar: "A buscar barras novas", mercado: "A abrir um mercado novo", inventar: "A inventar e a testar estratégias",
+const ETAPAS = { parado: "Em pausa", pensar: "A decidir o próximo passo", atualizar: "A buscar barras novas", acoes: "A buscar preços de ações", mercado: "A abrir um mercado novo", inventar: "A inventar e a testar estratégias",
   sorte: "A medir até onde chega a sorte", otimizar: "A otimizar parâmetros", exame: "Exame em dados nunca vistos", arrumar: "A fechar o estudo deste mercado", montar: "A escolher o par e o timeframe",
   testar_mt5: "A confirmar no testador do MT5", seguir: "A abrir uma conta fictícia", rever: "A rever uma conta fictícia", descansar: "À espera de preços novos", erro: "Algo correu mal", mt5: "A falar com o MT5" };
-const PASSOS = [["Preços", ["atualizar", "mercado", "mt5"]], ["Inventar e testar", ["inventar"]], ["Medir a sorte", ["sorte"]], ["Otimizar", ["otimizar"]],
+const PASSOS = [["Preços", ["atualizar", "acoes", "mercado", "mt5"]], ["Inventar e testar", ["inventar"]], ["Medir a sorte", ["sorte"]], ["Otimizar", ["otimizar"]],
   ["Exame", ["exame", "arrumar"]], ["Par, timeframe e EA", ["montar", "testar_mt5", "seguir", "rever"]]];
 const ICONES = { validated: ["--good", "M3 8.5l3.2 3L13 4.5"], promising: ["--warning", "M8 2.5v6M8 12v.6"], idea: ["--ink-2", "M4 8h8"], failed: ["--critical", "M4 4l8 8M12 4l-8 8"], rejected: ["--critical", "M4 4l8 8M12 4l-8 8"] };
 function icone(qual) {
@@ -546,12 +546,28 @@ PAG.catalogo = async (main) => {
   main.append(h("section", { class: "panel" }, h("div", { class: "head", style: "margin:0" }, h("h1", {}, "Catálogo"), d.estrategias.length ? h("div", { class: "row" }, busca, origem) : null), d.estrategias.length ? null : h("p", { class: "dim pre", style: "margin-top:8px" }, `A base de estratégias ainda não está aqui. Traz o ficheiro com:\ncerebro catalogo estrategias.json\nO cérebro lê-o de ${d.caminho}`)), corpo);
   if (d.estrategias.length) ver();
 };
+function carteira(c) {
+  const dia = (x) => x.slice(0, 10).split("-").reverse().join("/"), nome = (x) => x.replace(".NAS", ""), preco = (x) => x.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const quadro = (titulo, cab, linhas) => linhas.length ? h("div", { style: "margin-top:14px;overflow-x:auto" }, h("h3", {}, titulo), h("table", {}, h("thead", {}, h("tr", {}, cab.map((x) => h("th", {}, x)))), h("tbody", {}, linhas.map((l) => h("tr", {}, l.map((x) => h("td", {}, x))))))) : null;
+  const faltas = Object.keys(c.dias_em_falta).length, divisoes = Object.keys(c.divisoes);
+  return h("section", { class: "panel" }, h("h2", {}, c.nome), h("p", { class: "dim", style: "margin:6px 0 12px" }, `Segue ${c.acoes} ações ao mesmo tempo, com 8% do capital em cada compra e 12 posições no máximo. ` + (c.faltam ? `Só se avalia ao fim de 50 operações fechadas; faltam ${c.faltam}.` : "Já tem 50 operações fechadas e pode ser avaliada.")),
+    factos([["Capital", num(c.capital)], ["Resultado", pct(c.resultado)], ["Pior queda", pct(c.queda)], ["Dias", f0.format(c.dias)], ["Operações fechadas", f0.format(c.fechadas.length)], ["Fator de lucro", c.fator === null ? "sem perdas ainda" : num(c.fator)]]),
+    c.dias ? h("div", { style: "margin-top:12px" }, linhas([{ nome: "Conta", cor: "--s1", y: c.curva.valor }], { rotulos: c.curva.datas, altura: 180 })) : h("p", { class: "dim", style: "margin-top:10px" }, "À espera da primeira sessão nova."),
+    quadro("Ordens para a próxima sessão", ["Ação", "Compra a"], c.ordens.map((o) => [nome(o.acao), preco(o.compra)])),
+    quadro("Posições abertas", ["Ação", "Entrou", "Entrada", "Último fecho", "Vende a"], c.abertas.map((p) => [nome(p.acao), dia(p.entrou), preco(p.entrada), preco(p.agora), preco(p.venda)])),
+    quadro("Operações fechadas", ["Ação", "Entrou", "Saiu", "Entrada", "Saída", "Ganho"], c.fechadas.slice(0, 60).map((p) => [nome(p.acao), dia(p.entrou), dia(p.saiu), preco(p.entrada), preco(p.saida), pct(p.ganho)])),
+    c.de_fora.length ? h("p", { class: "dim", style: "margin-top:10px" }, `${c.de_fora.length} compras ficaram de fora por já haver 12 posições.`) : null,
+    c.por_confirmar.length ? h("p", { style: "margin-top:10px" }, `Execuções recusadas por preços impossíveis, a confirmar: ${c.por_confirmar.map((p) => `${nome(p.acao)} em ${dia(p.ts)}`).join(", ")}.`) : null,
+    faltas ? h("p", { style: "margin-top:10px" }, `Faltam preços em ${faltas} dias.`) : null,
+    divisoes.length ? h("p", { style: "margin-top:10px" }, `Divisões de ações acertadas: ${divisoes.map(nome).join(", ")}.`) : null);
+}
 PAG.contas = async (main) => {
-  const l = await api("/api/contas");
+  const [l, c] = await Promise.all([api("/api/contas"), api("/api/carteira")]);
   main.append(h("section", { class: "panel" }, h("h1", {}, "Contas fictícias"), h("p", { class: "dim", style: "margin-top:6px" }, "As estratégias que passam no exame são seguidas com dinheiro a fingir, só em preços que ainda não existiam quando foram inventadas. Nada disto envia ordens.")),
     ...l.map((p) => h("section", { class: "panel" }, h("div", { class: "head" }, h("h2", {}, h("a", { href: `#/estrategia/${encodeURIComponent(p.universe)}/${p.strategy_id}` }, p.nome)), p.stopped ? h("span", { class: "dim" }, "parada") : h("button", { onclick: fazer(async () => { await api(`/api/contas/${p.id}/parar`, {}); abrir(); }) }, "Deixar de seguir")),
       factos([["Mercado", p.universe], ["Capital", num(p.equity)], ["Resultado", pct(p.return)], ["Comprar e manter", pct(p.market_return)], ["Barras", f0.format(p.bars)], ["Pior queda", pct(p.max_drawdown)]]), p.curve ? h("div", { style: "margin-top:12px" }, linhas([{ nome: "Estratégia", cor: "--s1", y: p.curve.strategy }, { nome: "Comprar e manter", cor: "--s2", y: p.curve.market }], { rotulos: p.curve.dates, altura: 180 })) : h("p", { class: "dim", style: "margin-top:10px" }, "À espera da primeira barra nova."))));
-  if (!l.length) main.append(h("section", { class: "panel empty" }, "Ainda nenhuma. O motor abre uma quando uma estratégia passa no exame."));
+  if (c) main.append(carteira(c));
+  if (!l.length && !c) main.append(h("section", { class: "panel empty" }, "Ainda nenhuma. O motor abre uma quando uma estratégia passa no exame."));
 };
 PAG.definicoes = async (main) => {
   const [m, r, v] = await Promise.all([api("/api/mt5"), api("/api/resumo"), api("/api/vocabulario")]);
