@@ -17,6 +17,7 @@ from . import backtest
 from .data import Bars, bars_per_year, iso
 from .strategy import (BLOCKS, MAX_HOLD, STOP_ATR, TAKE_ATR, VOL_TARGET, SpecError, complexity, normalize, signals,
                        spec_id)
+from .words import count, num
 
 WARMUP = 252  # bars before the first trade, so slow indicators are ready
 FOLDS = 5
@@ -142,7 +143,7 @@ class Lab:
             if cut > WARMUP + 50:
                 self.dev.append(b.head(cut))
         if not self.dev:
-            raise SpecError(f"not enough history: a symbol needs over {WARMUP + 50} bars before the holdout")
+            raise SpecError(f"histórico insuficiente: um símbolo precisa de mais de {WARMUP + 50} barras antes dos dados selados")
         self.dev_bars = len(np.unique(np.concatenate([b.ts[WARMUP:] for b in self.dev])))
 
     # -- running
@@ -151,7 +152,7 @@ class Lab:
         results, series = {}, {}
         used = [(b, s) for b, s in zip(bars, starts) if s < len(b)]
         if not used:
-            raise SpecError("no bars in that period yet")
+            raise SpecError("ainda não há barras nesse período")
         timeline = np.unique(np.concatenate([b.ts[s:] for b, s in used]))
         ours = np.full((len(used), len(timeline)), np.nan)
         market = ours.copy()
@@ -219,18 +220,18 @@ class Lab:
         near = [self.dev_score(s) for s in neighbours(spec)]
         middle = float(np.median(near)) if near else score
         gates = [
-            gate("Enough trades", trades >= MIN_DEV_TRADES, f"{trades} closed trades, needs {MIN_DEV_TRADES}"),
-            gate("Edge in development", score > 0, f"score {score:.2f}, needs above 0"),
-            gate("Survives nearby settings", score > 0 and middle >= MIN_NEIGHBOUR_SHARE * score,
-                 f"median of {len(near)} small parameter changes scores {middle:.2f}, "
-                 f"needs {MIN_NEIGHBOUR_SHARE * max(score, 0):.2f}"),
+            gate("Operações suficientes", trades >= MIN_DEV_TRADES, f"{count(trades, 'operação fechada', 'operações fechadas')}, precisa de {MIN_DEV_TRADES}"),
+            gate("Vantagem no desenvolvimento", score > 0, f"pontuação {num(score)}, precisa de ser positiva"),
+            gate("Aguenta parâmetros vizinhos", score > 0 and middle >= MIN_NEIGHBOUR_SHARE * score,
+                 f"a mediana de {len(near)} pequenas mudanças pontua {num(middle)}, "
+                 f"precisa de {num(MIN_NEIGHBOUR_SHARE * max(score, 0))}"),
         ]
         doubled = self.dev_score(spec, 2.0)
-        gates.append(gate("Survives double costs", doubled > 0, f"score {doubled:.2f} at twice the cost"))
+        gates.append(gate("Aguenta o dobro dos custos", doubled > 0, f"pontuação {num(doubled)} com o dobro dos custos"))
         if len(track.by_symbol) > 1:
             good = sum(edge(r, m, track.per_year) > 0 for r, m in track.by_symbol.values())
-            gates.append(gate("Works on most symbols", good * 2 > len(track.by_symbol),
-                              f"positive on {good} of {len(track.by_symbol)}"))
+            gates.append(gate("Funciona na maioria dos símbolos", good * 2 > len(track.by_symbol),
+                              f"positiva em {good} de {len(track.by_symbol)}"))
         return gates
 
     def holdout_exam(self, spec: dict) -> tuple[dict, float]:
@@ -243,16 +244,17 @@ def gate(label: str, passed: bool, detail: str) -> dict:
     return {"label": label, "passed": bool(passed), "detail": detail}
 
 
-def verdict(trades: int, raw: float, looks: int, where: str = "at sealed data") -> tuple[str, float, list[dict]]:
+def verdict(trades: int, raw: float, looks: int, where: str = "aos dados selados") -> tuple[str, float, list[dict]]:
     """(status, luck-adjusted confidence, gates) for a strategy whose holdout has been opened."""
     adjusted = luck_adjusted(raw, looks)
     gates = [
-        gate("Enough holdout trades", trades >= MIN_HOLDOUT_TRADES, f"{trades} closed trades, needs {MIN_HOLDOUT_TRADES}"),
-        gate("Edge on unseen data", raw >= PROMISING_CONFIDENCE,
-             f"{raw:.0%} confidence, needs {PROMISING_CONFIDENCE:.0%}"),
-        gate("Not explained by luck", adjusted >= VALIDATED_CONFIDENCE,
-             f"{adjusted:.0%} confidence after {looks} {'look' if looks == 1 else 'looks'} {where}, "
-             f"needs {VALIDATED_CONFIDENCE:.0%}"),
+        gate("Operações suficientes em dados selados", trades >= MIN_HOLDOUT_TRADES,
+             f"{count(trades, 'operação fechada', 'operações fechadas')}, precisa de {MIN_HOLDOUT_TRADES}"),
+        gate("Vantagem em dados nunca vistos", raw >= PROMISING_CONFIDENCE,
+             f"{raw:.0%} de confiança, precisa de {PROMISING_CONFIDENCE:.0%}"),
+        gate("Não se explica pela sorte", adjusted >= VALIDATED_CONFIDENCE,
+             f"{adjusted:.0%} de confiança depois de {count(looks, 'consulta', 'consultas')} {where}, "
+             f"precisa de {VALIDATED_CONFIDENCE:.0%}"),
     ]
     if not (gates[0]["passed"] and gates[1]["passed"] and adjusted >= EVEN_ODDS):
         return "failed", adjusted, gates  # among this many tries, luck is the likelier explanation

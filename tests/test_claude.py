@@ -109,7 +109,7 @@ def test_claude_acts_through_its_tools(market, service, talk):
     reply = talk("Bom dia! Podes começar?", uses(("overview", {}), ("set_autopilot", {"on": True, "add_markets": False})), says("Bom dia! Já comecei."))
     assert reply["text"] == "Bom dia! Já comecei."
     assert market.memory.setting("autopilot") is True and market.memory.setting("allowed") == {"add_markets": False}
-    assert [x["done"] for x in reply["links"]] == ["Autopilot started", "May not add markets by itself"] and talk.woke
+    assert [x["done"] for x in reply["links"]] == ["Piloto automático ligado", "Não pode juntar mercados sozinho"] and talk.woke
     assert [(m["who"], m["text"]) for m in market.memory.messages()] == [("you", "Bom dia! Podes começar?"), ("brain", "Bom dia! Já comecei.")]
     assert market.memory.messages()[1]["links"] == reply["links"]
 
@@ -123,7 +123,7 @@ def test_claude_acts_through_its_tools(market, service, talk):
 
 
 def test_it_is_shown_the_recent_talk_and_the_owners_notes(market, service, talk):
-    market.memory.say("brain", "Welcome back.")
+    market.memory.say("news", "Welcome back.")
     talk("one", uses(("remember", {"note": "I dislike oil"})), says("first"))
     talk("two", says("second"))
     *past, last = service.asked[-1]["messages"]
@@ -152,9 +152,9 @@ def test_strategies_it_mentions_are_linked(market, service, talk):
 
 
 @pytest.mark.parametrize("answer, words", [
-    (fails(401, "authentication_error"), "did not accept the sign-in"), (fails(402, "billing_error"), "billing"),
+    (fails(401, "authentication_error"), "não aceitou a sessão"), (fails(402, "billing_error"), "faturação"),
     (fails(400, "invalid_request_error", "Your credit balance is too low"), "Your credit balance is too low"),
-    (fails(429, "rate_limit_error"), "rate limit"), (fails(529, "overloaded_error"), "having trouble"),
+    (fails(429, "rate_limit_error"), "limite de pedidos"), (fails(529, "overloaded_error"), "com problemas"),
 ])
 def test_when_claude_cannot_be_reached_nothing_is_guessed(market, service, talk, answer, words):
     reply = talk("start", answer)
@@ -165,24 +165,24 @@ def test_when_claude_cannot_be_reached_nothing_is_guessed(market, service, talk,
 
 def test_what_was_done_before_a_failure_is_told(market, service, talk):
     reply = talk("start and tell me how it goes", uses(("set_autopilot", {"on": True})), fails(500))
-    assert "Autopilot started" in reply["text"] and reply["links"] == [{"done": "Autopilot started"}]
+    assert "Piloto automático ligado" in reply["text"] and reply["links"] == [{"done": "Piloto automático ligado"}]
 
 
 def test_no_connection(market, service, talk, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
     monkeypatch.setattr("anthropic._base_client.BaseClient._calculate_retry_timeout", lambda *a: 0)
-    assert "internet connection" in talk("hello")["text"]
+    assert "ligação à internet" in talk("hello")["text"]
 
 
 def test_answers_that_end_early(market, service, talk):
-    assert talk("a", says("half a tho", "max_tokens"))["text"] == "half a tho (My answer was cut short.)"
-    assert talk("b", says("", "refusal"))["text"] == "Claude declined to answer that."
+    assert talk("a", says("half a tho", "max_tokens"))["text"] == "half a tho (A minha resposta ficou cortada.)"
+    assert talk("b", says("", "refusal"))["text"] == "O Claude recusou responder a isso."
     assert talk("c", says(""))["text"]
-    assert "more steps" in talk("d", *[uses(("overview", {}))] * claude.STEPS)["text"]
+    assert "mais passos" in talk("d", *[uses(("overview", {}))] * claude.STEPS)["text"]
 
 
 def test_one_answer_at_a_time(market, service, talk):
-    with claude.answering, pytest.raises(ValueError, match="still answering"):
+    with claude.answering, pytest.raises(ValueError, match="Ainda estou a responder"):
         talk("hello?")
     assert not market.memory.messages()
 
@@ -202,7 +202,7 @@ def test_needs_a_sign_in(market, signed_out, monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="ant auth login"):
         claude.switch(market, True)
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "gone"))
-    with pytest.raises(ValueError, match="cannot be used"):
+    with pytest.raises(ValueError, match="não pode ser usada"):
         claude.switch(market, True)
     assert not market.memory.setting("claude")
 
@@ -215,7 +215,7 @@ def test_the_switch_asks_first_whether_it_would_work(market, service, monkeypatc
     assert cli.main(["claude", "on"]) == 0 and market.memory.setting("claude") is True
     service.script[:] = [uses(("set_autopilot", {"on": True})), says("Olá.")]
     capsys.readouterr()
-    assert cli.main(["ask", "olá"]) == 0 and capsys.readouterr().out == "Olá.\n  [Autopilot started]\n"
+    assert cli.main(["ask", "olá"]) == 0 and capsys.readouterr().out == "Olá.\n  [Piloto automático ligado]\n"
     assert cli.main(["claude", "off"]) == 0 and respond(market, "help")["intent"] == "help"
 
 
@@ -241,7 +241,7 @@ def test_the_owner_can_have_a_strategy_tested_but_not_examined(market, service, 
     reply = talk("buy a 20-day high, sell after 20 days", uses(("test_strategy", rules)), says("Tested."))
     [card] = market.memory.strategies("sim")
     assert card["origin"] == "user" and card["status"] == "idea" and market.memory.looks("sim") == 0
-    assert reply["links"] == [{"done": f"Tested {card['name']} on sim"}]
+    assert reply["links"] == [{"done": f"{card['name']} testada em sim"}]
     [(failed, told)] = results(service)
     assert not failed and "sealed" in json.loads(told)["unseen_data"] and "holdout" not in told
 
@@ -259,13 +259,13 @@ def test_steering(market, service, talk):
     assert all(failed for failed, _ in results(service))
     assert market.memory.setting("taste")["avoid"] == ["both", "short"] and market.memory.setting("focus") == "sim"
     reply = talk("forget all that", uses(("steer", {"forget_all": True})), says("Forgotten."))
-    assert not market.memory.setting("taste") and market.memory.setting("focus") is None and reply["links"] == [{"done": "Preferences forgotten"}]
+    assert not market.memory.setting("taste") and market.memory.setting("focus") is None and reply["links"] == [{"done": "Preferências esquecidas"}]
 
 
 def test_markets_and_paper_accounts(market, service, talk, monkeypatch):
     monkeypatch.setattr(data, "fetch", lambda source, symbols, *a: [synthetic(s, 1, n=900) for s in symbols])
     reply = talk("add now and agilent", uses(("add_market", {"symbols": ["NOW", "a"]})), says("Loaded."))
-    assert market.universe("now-a")["symbols"] == ["NOW", "A"] and reply["links"] == [{"done": "Added now-a"}]
+    assert market.universe("now-a")["symbols"] == ["NOW", "A"] and reply["links"] == [{"done": "Mercado now-a adicionado"}]
     talk("add crypto", uses(("add_market", {"ready_made": "crypto-majors"}), ("add_market", {})), says("Loaded."))
     assert market.universe("crypto-majors")["source"] == "binance" and [failed for failed, _ in results(service)] == [False, True]
     monkeypatch.setattr(data, "fetch", lambda *a: (_ for _ in ()).throw(DataError("Yahoo has never heard of it")))
@@ -275,6 +275,6 @@ def test_markets_and_paper_accounts(market, service, talk, monkeypatch):
     card = market.add_strategy("sim", CLASSICS[2])
     reply = talk("follow it", uses(("follow_on_paper", {"code": card["id"][:4], "capital": 500})), says(f"Following {card['name']}."))
     [account] = market.memory.papers()
-    assert account["capital"] == 500 and [x.get("done") or x["strategy"] for x in reply["links"]] == [f"Following {card['name']} on paper", card["id"]]
+    assert account["capital"] == 500 and [x.get("done") or x["strategy"] for x in reply["links"]] == [f"A seguir {card['name']} com dinheiro fictício", card["id"]]
     talk("stop that", uses(("stop_following", {"account": account["id"]}), ("stop_following", {"account": 99})), says("Stopped."))
     assert market.memory.papers()[0]["stop_ts"] and [failed for failed, _ in results(service)] == [False, True]

@@ -8,71 +8,146 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 from difflib import get_close_matches
 from typing import Callable
 
-from .autopilot import FRONTIER, briefing, study
+from .autopilot import FRONTIER, briefing, link, study
 from .data import DataError
 from .memory import now
 from .strategy import BLOCKS, MODES, describe
+from .words import KINDS as KIND_WORDS, STATUS, change, count, listed, num, orders
 from .workspace import Workspace
 
 FAMILIES = sorted({b.family for b in BLOCKS.values()})
 KINDS = {**{f: f for f in FAMILIES}, "volatile": "volatility", "breakouts": "breakout", "trends": "trend", "trending": "trend",
          "reversal": "reversion", "reversals": "reversion", "shorts": "short", "shorting": "short", "short": "short",
-         "longs": "long", "long": "long"}
+         "longs": "long", "long": "long",
+         "tendencia": "trend", "tendencias": "trend", "momento": "momentum", "impulso": "momentum", "rutura": "breakout", "ruturas": "breakout",
+         "ruptura": "breakout", "rupturas": "breakout", "rompimento": "breakout", "rompimentos": "breakout", "reversao": "reversion",
+         "reversoes": "reversion", "volatilidade": "volatility", "volumes": "volume", "venda": "short", "vendas": "short",
+         "descoberto": "short", "curtas": "short", "curtos": "short", "compras": "long", "longas": "long", "longos": "long"}
 PACKS = {"crypto": "crypto-majors", "coins": "crypto-majors", "cryptocurrencies": "crypto-majors", "sectors": "us-sectors",
          "countries": "countries", "currencies": "currencies", "forex": "currencies", "commodities": "commodities",
-         "stocks": "us-assets", "etfs": "us-assets", "bonds": "us-assets", "gold": "us-assets"}
-HELP = ("I run the research myself, so you never have to ask for anything. But you can say: "
-        "“brief me”, “what are you doing”, “why”, “start” or “pause”, “best strategies”, “explain 7f48”, "
-        "“paper accounts”, “is it luck?”, “what have you learned”, “focus on crypto”, “favour momentum”, “avoid shorts”, "
-        "“add NVDA, AMD, MSFT”, “paper trade 7f48”, or “remember that …”.")
+         "stocks": "us-assets", "etfs": "us-assets", "bonds": "us-assets", "gold": "us-assets",
+         "cripto": "crypto-majors", "criptos": "crypto-majors", "criptomoeda": "crypto-majors", "criptomoedas": "crypto-majors", "bitcoin": "crypto-majors",
+         "setores": "us-sectors", "sectores": "us-sectors", "paises": "countries", "moedas": "currencies", "divisas": "currencies",
+         "cambio": "currencies", "cambial": "currencies", "materias-primas": "commodities", "materias": "commodities", "mercadorias": "commodities",
+         "petroleo": "commodities", "prata": "commodities", "acoes": "us-assets", "bolsa": "us-assets", "obrigacoes": "us-assets", "ouro": "us-assets"}
+HELP = ("Faço a pesquisa sozinho, por isso nunca tens de pedir nada. Mas podes dizer: "
+        "“resumo”, “o que estás a fazer”, “porquê”, “começa” ou “pausa”, “melhores estratégias”, “explica 7f48”, "
+        "“contas fictícias”, “é sorte?”, “o que aprendeste”, “foca-te em cripto”, “favorece ruturas”, “evita vendas”, "
+        "“adiciona NVDA, AMD, MSFT”, “segue 7f48” ou “lembra-te que …”.")
 
 # Checked in order; the first rule whose words all appear wins. Each word may be a set of synonyms.
+# It understands Portuguese, written here without accents, and English.
+LOOK_AT = {"focus", "study", "research", "work", "look", "explore", "concentrate", "foca", "focar", "foco", "estuda", "estudar", "pesquisa", "investiga",
+           "trabalha", "olha", "explora", "concentra", "procura"}
+ADD = {"add", "load", "watch", "download", "adiciona", "adicionar", "acrescenta", "acrescentar", "junta", "juntar", "carrega", "carregar", "vigia"}
+ACCOUNT = {"account", "accounts", "conta", "contas", "ficticia", "ficticias"}
 RULES: list[tuple[str, list[set[str]]]] = [
-    ("no_real_money", [{"broker", "real"}, {"money", "order", "orders", "trade", "account", "buy", "sell"}]),
-    ("explain", [{"why", "how", "what", "explain", "show", "tell"}, {"#id"}]),
-    ("paper_stop", [{"stop", "close", "quit", "unfollow", "dont", "end"}, {"paper", "follow", "following", "account", "accounts", "#id"}]),
-    ("paper_open", [{"follow", "trade", "open", "start"}, {"#id"}]),
+    ("no_real_money", [{"broker", "real", "corretora", "verdadeiro", "verdadeira"},
+                       {"money", "order", "orders", "trade", "account", "buy", "sell", "dinheiro", "ordem", "ordens", "conta", "comprar", "vender", "negociar",
+                        "negoceia", "liga", "ligar", "usa", "usar"}]),
+    ("explain", [{"why", "how", "what", "explain", "show", "tell", "porque", "como", "qual", "explica", "explicar", "mostra", "mostrar", "fala", "diz"}, {"#id"}]),
+    ("paper_stop", [{"stop", "close", "quit", "unfollow", "dont", "end", "parar", "pare", "fecha", "fechar", "deixa", "deixar", "termina"},
+                    {"paper", "follow", "following", "seguir", "#id", *ACCOUNT}]),
+    ("paper_stop", [{"nao"}, {"siga", "sigas"}]),
+    ("paper_open", [{"follow", "trade", "open", "start", "segue", "seguir", "siga", "sigas", "abre", "abrir", "negoceia", "negociar", "acompanha"}, {"#id"}]),
     ("explain", [{"#id"}]),
-    ("no_real_money", [{"buy", "sell", "invest"}]),
-    ("why", [{"why", "reason"}]),
-    ("wish_clear", [{"forget", "clear", "reset"}, {"preferences", "preference", "wishes", "focus", "favourites"}]),
-    ("stay", [{"stop", "dont", "never", "no"}, {"add", "adding", "more", "new"}, {"markets", "market"}]),
-    ("avoid", [{"avoid", "without", "no", "stop", "never", "dont"}, {"#kind"}]),
-    ("favour", [{"favour", "favor", "prefer", "focus", "more", "like", "study", "add", "only", "just"}, {"#kind"}]),
-    ("focus", [{"focus", "study", "research", "work", "look", "explore", "concentrate"}, {"#market"}]),
-    ("pack", [{"focus", "study", "research", "work", "look", "explore", "concentrate", "add", "load", "trade", "try"}, {"#pack"}]),
-    ("add", [{"add", "load", "watch", "download"}]),
-    ("pause", [{"pause", "stop", "halt", "wait", "sleep", "quiet"}]),
-    ("start", [{"start", "resume", "go", "continue", "begin", "wake", "run", "carry"}]),
-    ("luck", [{"luck", "lucky", "overfit", "overfitting", "overfitted", "noise", "trust", "honest", "sure",
-                "confident", "certain"}]),
-    ("lessons", [{"learned", "learnt", "learn", "lessons", "lesson", "works", "worked"}]),
-    ("paper", [{"paper", "positions", "position", "orders", "order", "accounts", "account", "profit", "money",
-                "trading"}]),
-    ("best", [{"best", "top", "strategies", "strategy", "found", "results", "winners", "validated", "promising"}]),
-    ("markets", [{"markets", "market", "data", "symbols", "#market"}]),
-    ("doing", [{"doing", "status", "busy", "now", "progress", "working"}]),
-    ("help", [{"help", "commands", "can", "who"}]),
+    ("no_real_money", [{"buy", "sell", "invest", "compra", "comprar", "compro", "vende", "vender", "vendo", "investe", "investir", "invisto"}]),
+    ("why", [{"why", "reason", "razao", "motivo"}]),
+    ("wish_clear", [{"forget", "clear", "reset", "esquece", "esquecer", "limpa", "apaga"},
+                    {"preferences", "preference", "wishes", "focus", "favourites", "preferencias", "preferencia", "desejos", "foco"}]),
+    ("stay", [{"stop", "dont", "never", "no", "parar", "nao", "nunca", "deixa", "chega"},
+              {"add", "adding", "more", "new", "adicionar", "adiciones", "acrescentar", "acrescentes", "juntar", "juntes", "procurar", "procures", "mais", "novos"},
+              {"markets", "market", "mercados", "mercado"}]),
+    ("avoid", [{"avoid", "without", "no", "stop", "never", "dont", "evita", "evitar", "sem", "parar", "nunca", "nao", "deixa", "chega", "menos"}, {"#kind"}]),
+    ("favour", [{"favour", "favor", "prefer", "focus", "more", "like", "study", "add", "only", "just", "favorece", "favorecer", "prefiro", "prefere",
+                 "aposta", "apostar", "mais", "gosto", "so", "apenas", "adiciona", *LOOK_AT}, {"#kind"}]),
+    ("focus", [LOOK_AT, {"#market"}]),
+    ("pack", [{*LOOK_AT, *ADD, "trade", "try", "negoceia", "experimenta", "tenta"}, {"#pack"}]),
+    ("add", [ADD]),
+    ("why", [{"porque"}]),
+    ("pause", [{"pause", "stop", "halt", "wait", "sleep", "quiet", "pausa", "pausar", "parar", "pare", "espera", "esperar", "descansa", "dorme"}]),
+    ("start", [{"start", "go", "continue", "begin", "wake", "run", "carry", "comeca", "comecar", "inicia", "iniciar", "arranca", "arrancar",
+                "continua", "continuar", "retoma", "retomar", "liga", "ligar", "acorda", "avanca", "segue"}]),
+    ("luck", [{"luck", "lucky", "overfit", "overfitting", "overfitted", "noise", "trust", "honest", "sure", "confident", "certain",
+               "sorte", "sobreajuste", "ruido", "confiar", "confianca", "confio", "honesto", "certeza", "acreditar", "acredito", "fiavel"}]),
+    ("lessons", [{"learned", "learnt", "learn", "lessons", "lesson", "works", "worked", "aprendeste", "aprender", "aprendes", "aprendido", "licoes", "licao",
+                  "funciona", "funcionam", "funcionou"}]),
+    ("paper", [{"paper", "positions", "position", "orders", "order", "profit", "money", "trading", "posicoes", "posicao", "ordens", "ordem",
+                "lucro", "lucros", "dinheiro", "ganhaste", "perdeste", "ficticio", "papel", "carteira", *ACCOUNT}]),
+    ("best", [{"best", "top", "strategies", "strategy", "found", "results", "winners", "validated", "promising", "melhor", "melhores", "estrategias",
+               "estrategia", "encontraste", "descobriste", "resultados", "resultado", "validadas", "validada", "promissoras", "promissora"}]),
+    ("markets", [{"markets", "market", "data", "symbols", "mercados", "mercado", "dados", "simbolos", "#market"}]),
+    ("doing", [{"doing", "status", "busy", "now", "progress", "working", "fazer", "fazes", "andas", "estado", "ocupado", "agora", "progresso", "trabalhar",
+                "ligado", "ligada", "pausado", "pausada", "parado"}]),
+    ("help", [{"help", "commands", "can", "who", "ajuda", "ajudar", "ajudas", "comandos", "podes", "sabes", "consegues", "quem"}]),
     ("brief", [{"brief", "briefing", "report", "news", "update", "summary", "hello", "hi", "hey", "morning", "evening", "afternoon", "up", "away",
-               "did", "done", "happened", "today", "yesterday", "new"}]),
+                "did", "done", "happened", "today", "yesterday", "new", "resumo", "resume", "resumir", "relatorio", "novidades", "noticias", "novo", "ola",
+                "viva", "bom", "boa", "dia", "tarde", "noite", "hoje", "ontem", "aconteceu", "passou", "passa", "fizeste", "situacao", "balanco"}]),
 ]
+CHANGES = {"paper_stop", "paper_open", "wish_clear", "stay", "avoid", "favour", "focus", "pack", "add", "pause", "start"}
 VOCABULARY = sorted({w for _, needs in RULES for group in needs for w in group if not w.startswith("#")} | set(KINDS) | set(PACKS))
+
+# Portuguese that would be taken for something else.
+SAYINGS = [(r"\bconta[- ](me|nos)\b", "diz"), (r"\bplease resume\b", "start"), (r"\bpor que\b", "porque"), (r"\b(neste|deste|de) momento\b|^no momento\b", "agora"),
+           (r"\b(curto|medio|longo) prazo\b", "prazo")]
+QUESTION = re.compile(r"\W*((e|mas|entao|ola) )?((o|a|em|de|com|por|ha) )?(que|qual|quais|quanto|quantos|quantas|quando|como|onde|quem|porque|why|what|how|which|when)\b")
+POLITE = {"por", "favor", "faz", "se", "ok", "agora", "entao", "e", "please"}
+# Everyday words that look like a misspelling of one it knows.
+EVERYDAY = set("""ainda amanha claro coisa comigo conseguir contra correr curto custos demais dever entao esta estao estar falta falhas ficar forte fundo
+    ideia indica levar logo longe longo lugar menor outro outros parece parte passado passo pena pensas porem prazo primeiro seguro sera sobre sorteio
+    tens toda todas trabalho trabalhos tres unica verdade corretor banco medias testa compraste comprado negocio
+    nisto disto come common five means score seem sort""".split())
+
+
+def plain(text: str) -> str:
+    """Without accents: people leave them out when typing."""
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+
+
+def bare(word: str) -> str:
+    """ "Foca-te" -> "foca" """
+    return re.sub(r"-(me|te|se|nos|lhe|os?|as?|l[oa]s?)$", "", word.lower().strip("."))
+
+
+def by_place(words: list[str]) -> list[str]:
+    """Settles the words whose meaning depends on where they stand.
+
+    "Para" stops only at either end of a sentence, and is "for" elsewhere. "Porque" asks at the start, and gives a
+    reason elsewhere. "No" is a refusal, in English, only at the start: elsewhere it is "in the".
+    """
+    start = next((i for i, w in enumerate(words) if w not in POLITE), 0)
+    out = []
+    for i, w in enumerate(words):
+        if w == "para":
+            w = "parar" if i == start or i == len(words) - 1 else ""
+        elif w == "porque" and i <= start + 1:
+            w = "why"
+        elif w == "no" and i != start:
+            w = ""
+        out.append(w)
+    return out
 
 
 def understand(ws: Workspace, said: str) -> tuple[str, dict]:
     """(intent, what it is about)"""
-    note = re.match(r"\s*(?:please\s+)?(?:remember|note)(?:\s+that)?[\s:,]+(.+)", said, re.I | re.S)
+    note = re.match(r"\s*(?:please\s+|por favor,?\s+)?(?:remember|note|lembra(?:[- ]te)?|(?:toma )?nota|anota|aponta|regista|memoriza)"
+                    r"(?:\s+(?:that|de que|que))?[\s:,]+(.+)", said, re.I | re.S)
     if note:
         return "remember", {"text": note[1].strip()}
-    raw = re.findall(r"[A-Za-z0-9^][A-Za-z0-9.^=_-]*", re.sub("['\u2019]", "", said))
-    words = [w.lower().strip(".") for w in raw]
+    text = re.sub("['\u2019]", "", plain(said))
+    raw = re.findall(r"[A-Za-z0-9^][A-Za-z0-9.^=_-]*", text)
+    for saying, meaning in SAYINGS:
+        text = re.sub(saying, meaning, text, flags=re.I)
     names = {u["name"].lower(): u["name"] for u in ws.memory.universes()}
+    words = [w.lower().strip(".") for w in re.findall(r"[A-Za-z0-9^][A-Za-z0-9.^=_-]*", text)]
+    words = by_place([w if w in names or w in PACKS else bare(w) for w in words])
     found: dict = {"words": raw}
     heard = set()
-    for w in words:
+    for w in filter(None, words):
         if w in names:
             found["market"] = names[w]
             continue
@@ -86,7 +161,7 @@ def understand(ws: Workspace, said: str) -> tuple[str, dict]:
                 continue
             except KeyError:
                 pass
-        close = [w] if w in VOCABULARY else get_close_matches(w, VOCABULARY, 1, 0.8) if len(w) > 3 else []
+        close = [w] if w in VOCABULARY else get_close_matches(w, VOCABULARY, 1, 0.8) if len(w) > 3 and w not in EVERYDAY else []
         heard.update(close)
         if close and close[0] in PACKS:
             found["pack"] = PACKS[close[0]]
@@ -95,8 +170,9 @@ def understand(ws: Workspace, said: str) -> tuple[str, dict]:
     if found.get("pack") in names:
         found.setdefault("market", found["pack"])
     present = heard | {"#" + k for k in ("market", "id", "kind", "pack") if k in found}
+    asking = QUESTION.match(text.lower())  # a question never changes anything
     for intent, needs in RULES:
-        if all(group & present for group in needs):
+        if all(group & present for group in needs) and not (asking and intent in CHANGES):
             return intent, found
     return "unknown", found
 
@@ -111,13 +187,9 @@ def respond(ws: Workspace, said: str, wake: Callable[[], None] = lambda: None) -
     try:
         text, links = getattr(Replies(ws, wake), intent)(about)
     except (DataError, KeyError, ValueError) as err:
-        text, links = f"I could not do that: {err.args[0] if err.args else err}", []
+        text, links = f"Não consegui: {err.args[0] if err.args else err}", []
     ws.memory.say("brain", text, links)
     return {"text": text, "links": links, "intent": intent}
-
-
-def link(card: dict) -> dict:
-    return {"label": card["name"], "strategy": card["id"], "universe": card["universe"]}
 
 
 class Replies:
@@ -129,14 +201,14 @@ class Replies:
         return found or [c for u in self.memory.universes() for c in self.memory.strategies(u["name"])]
 
     def unknown(self, about):
-        return "I did not follow that. " + HELP, []
+        return "Não percebi. " + HELP, []
 
     def help(self, about):
         return HELP, []
 
     def no_real_money(self, about):
-        return ("I only trade pretend money. I have no connection to a broker, on purpose: "
-                "what to do with real money is your decision, not mine."), []
+        return ("Só negoceio dinheiro fictício. Não tenho ligação a nenhuma corretora, de propósito: "
+                "o que fazer com dinheiro a sério é decisão tua, não minha."), []
 
     def brief(self, about):
         since = self.memory.setting("seen_at")
@@ -146,117 +218,119 @@ class Replies:
 
     def doing(self, about):
         if not self.memory.setting("autopilot", False):
-            return "I am paused. Say “start” and I will carry on by myself.", []
+            return "Estou em pausa. Diz “começa” e eu continuo sozinho.", []
         last = self.memory.activity(1)
-        return (f"{last[0]['why']} {last[0]['outcome']}" if last else "I am just getting started."), []
+        return (f"{last[0]['why']} {last[0]['outcome']}" if last else "Estou mesmo a começar."), []
 
     def why(self, about):
         if "id" in about:
             return self.explain(about)
         last = self.memory.activity(1)
-        return (last[0]["why"] if last else "I have not decided anything yet."), []
+        return (last[0]["why"] if last else "Ainda não decidi nada."), []
 
     def start(self, about):
         self.memory.set("autopilot", True)
         self.wake()
-        return "Autopilot is on. I will study, test and follow strategies by myself, and tell you when something matters.", []
+        return "Piloto automático ligado. Vou estudar, testar e seguir estratégias sozinho, e aviso-te quando houver algo importante.", []
 
     def pause(self, about):
         self.memory.set("autopilot", False)
         self.wake()
-        return "Paused. Everything so far is remembered, so I can pick up exactly here.", []
+        return "Em pausa. Está tudo guardado, por isso posso retomar exatamente daqui.", []
 
     def remember(self, about):
         self.memory.write_journal(about["text"], None, author="you")
-        return "Noted in my journal.", []
+        return "Apontado no meu diário.", []
 
     def explain(self, about):
         homes = self.memory.homes(about["id"])
         card = self.memory.strategy(about["id"], homes[0])
         rules = ". ".join(f"{k}: {v}" for k, v in describe(card["spec"]).items())
-        verdict = {"validated": "It passed every check, including on data it had never seen.",
-                   "promising": "It did well on unseen data, but luck could still explain that.",
-                   "failed": "It did not hold up on unseen data.", "rejected": "It was too weak to be shown the sealed data.",
-                   "idea": "It has only seen development data, which proves little."}[card["status"]]
+        verdict = {"validated": "Passou todas as verificações, incluindo em dados que nunca tinha visto.",
+                   "promising": "Portou-se bem em dados que nunca tinha visto, mas ainda pode ter sido sorte.",
+                   "failed": "Não se aguentou em dados que nunca tinha visto.", "rejected": "Era fraca demais para ver os dados selados.",
+                   "idea": "Só viu dados de desenvolvimento, o que prova pouco."}[card["status"]]
         broken = next((g for g in card["gates"] if not g["passed"]), None)
-        return f"{card['name']}. {rules}. {verdict}" + (f" {broken['label']}: {broken['detail']}." if broken else ""), [link(card)]
+        return f"{card['name']}. {rules}. {verdict}" + (f" Não passou em “{broken['label']}”: {broken['detail']}." if broken else ""), [link(card)]
 
     def best(self, about):
         cards = [c for c in self._real() if c["status"] in ("validated", "promising")][:3]
         if cards:
-            return "The ones that did best on unseen data: " + ", ".join(f"{c['name']} ({c['status']}, {c['confidence']:.0%} confidence)" for c in cards) + ".", [link(c) for c in cards]
+            return "As que se portaram melhor em dados nunca vistos: " + ", ".join(f"{c['name']} ({STATUS[c['status']]}, {c['confidence']:.0%} de confiança)" for c in cards) + ".", [link(c) for c in cards]
         ideas = sorted((c for c in self._real() if c["status"] == "idea"), key=lambda c: -c["score"])[:3]
         if not ideas:
-            return "I have nothing worth showing yet.", []
-        return "Nothing has held up on unseen data yet. These look best in development, which proves little.", [link(c) for c in ideas]
+            return "Ainda não tenho nada que valha a pena mostrar.", []
+        return "Ainda nada se aguentou em dados nunca vistos. Estas são as melhores no desenvolvimento, o que prova pouco.", [link(c) for c in ideas]
 
     def paper(self, about):
         rows = [p for p in self.ws.paper_report() if not p["stopped"]]
         if not rows:
-            return "No paper accounts are open. I open one when a strategy does well on unseen data.", []
-        orders = [f"{x['next_open']} {x['symbol']}" for p in rows for x in p["positions"] if x["next_open"] in ("buy", "sell short", "exit")]
-        text = " ".join(f"{p['name']} on {p['universe']}: {p['return']:+.1%} after {p['bars']} bars, buy and hold {p['market_return']:+.1%}." for p in rows[:5])
-        return text + (f" At the next open: {', '.join(dict.fromkeys(orders))}." if orders else " No orders for the next open."), [
+            return "Não há contas fictícias abertas. Abro uma quando uma estratégia se porta bem em dados nunca vistos.", []
+        coming = list(dict.fromkeys(orders([x for p in rows for x in p["positions"]])))
+        text = " ".join(f"{p['name']}, em {p['universe']}: {change(p['return'])} ao fim de {count(p['bars'], 'barra', 'barras')}; comprar e manter deu {change(p['market_return'])}." for p in rows[:5])
+        return text + (f" Na próxima abertura: {', '.join(coming)}." if coming else " Sem ordens para a próxima abertura."), [
             {"label": p["name"], "strategy": p["strategy_id"], "universe": p["universe"]} for p in rows[:5]]
 
     def paper_open(self, about):
         universe = about.get("market") or self.memory.homes(about["id"])[0]
         self.ws.open_paper(about["id"], universe, 10_000)
-        return "Done. I will follow it with 10,000 of pretend money from the next new bar.", [link(self.memory.strategy(about["id"], universe))]
+        return "Feito. Vou segui-la com 10\u00a0000 de dinheiro fictício a partir da próxima barra nova.", [link(self.memory.strategy(about["id"], universe))]
 
     def paper_stop(self, about):
         rows = [p for p in self.ws.paper_report() if not p["stopped"] and about.get("id") in (None, p["strategy_id"])]
         if not rows:
-            return "I am not following that on paper.", []
+            return "Não sigo nenhuma assim.", []
         if "id" not in about and len(rows) > 1:
-            return ("Which one? Say “stop following” and its code: " + ", ".join(p["name"] for p in rows) + "."), []
+            return ("Qual delas? Diz “deixa de seguir” e o código: " + ", ".join(p["name"] for p in rows) + "."), []
         for p in rows:
             self.ws.stop_paper(p["id"])
-        return f"I stopped following {rows[0]['name']}, at {rows[0]['return']:+.1%} after {rows[0]['bars']} bars. Its record is kept.", []
+        return f"Deixei de seguir {rows[0]['name']}, que ia em {change(rows[0]['return'])} ao fim de {count(rows[0]['bars'], 'barra', 'barras')}. O registo fica guardado.", []
 
     def stay(self, about):
         self.memory.set("allowed", {**(self.memory.setting("allowed") or {}), "add_markets": False})
         self.wake()
-        return "I will stay with the markets I have. The “Add markets” switch turns that back on.", []
+        return "Fico com os mercados que tenho. O botão “Juntar mercados” volta a permitir.", []
 
     def lessons(self, about):
         universes = self.memory.universes()
         name = about.get("market") or (max(universes, key=lambda u: (u["source"] != "synthetic", u["trials"]))["name"] if universes else None)
         lessons = [x for x in self.memory.lessons(name) if x["role"] == "entry" and x["trials"] >= 20] if name else []
         if not lessons:
-            return "Not enough yet to call a lesson.", []
-        tell = lambda some: ", ".join(x["label"] if x["label"][1].isupper() else x["label"].lower() for x in some)
-        return (f"On {name}, entries built on {tell(lessons[:3])} have scored best, and {tell(lessons[:-4:-1])} worst. "
-                "That is from development data only, and it steers what I try next."), []
+            return "Ainda não há que chegue para tirar lições.", []
+        tell = lambda some: listed([x["label"] if x["label"][1].isupper() else x["label"][0].lower() + x["label"][1:] for x in some])
+        best, worst = lessons[:3], lessons[3:][:-4:-1]
+        rest = f", e as piores {tell(worst)}" if worst else ""
+        return (f"Em {name}, as entradas que pontuaram melhor usam {tell(best)}{rest}. "
+                "Isto vem só dos dados de desenvolvimento, e orienta o que tento a seguir."), []
 
     def luck(self, about):
         parts = []
         reality = self.memory.reality()
         if reality:
             score, unseen, n = reality
-            parts.append(f"Across {n} exams on real markets, ideas that typically scored {score:.2f} in development managed {unseen:.2f} on unseen data. That gap is overfitting, and why I trust only the second number.")
+            parts.append(f"Em {count(n, 'exame', 'exames')} em mercados reais, ideias que pontuavam tipicamente {num(score)} no desenvolvimento fizeram {num(unseen)} em dados nunca vistos. Essa diferença é sobreajuste, e é por isso que só confio no segundo número.")
         for u in self.memory.universes():
             s = study(self.ws, u)
             if s.luck is not None and s.best is not None:
-                parts.append(f"On {s.universe}, pure luck reached {s.luck:.2f} and my best idea {s.best:.2f}.")
-        parts.append("I stop studying a market when it has nothing new to teach, and count every look at sealed data against all results.")
+                parts.append(f"Em {s.universe}, a sorte pura chegou a {num(s.luck)} e a minha melhor ideia a {num(s.best)}.")
+        parts.append("Deixo de estudar um mercado quando já não tem nada de novo para ensinar, e cada consulta aos dados selados pesa contra todos os resultados.")
         return " ".join(parts), []
 
     def markets(self, about):
         studies = [study(self.ws, u) for u in self.memory.universes() if about.get("market") in (None, u["name"])]
-        return " ".join(f"{s.universe}: {s.note}." for s in studies) or "No markets loaded yet.", []
+        return " ".join(f"{s.universe}: {s.note}." for s in studies) or "Ainda não há mercados carregados.", []
 
     def focus(self, about):
         self.memory.set("focus", about["market"])
         self.wake()
         s = study(self.ws, self.ws.universe(about["market"]))
-        return f"{s.universe} goes first from now on." + (f" It is already studied out, though: {s.note}." if s.stage == "done" else ""), []
+        return f"A partir de agora, {s.universe} vem primeiro." + (f" Mas já está estudado: {s.note}." if s.stage == "done" else ""), []
 
     def pack(self, about):
         name, source, symbols, start, words = next(p for p in FRONTIER if p[0] == about["pack"])
         self.ws.fetch(name, source, symbols, "1d", start)
         self.memory.set(f"checked:{name}", time.time())
-        return self._next(name, f"Loaded {words} as {name}: {', '.join(symbols)}. I will study them next.")
+        return self._next(name, f"Carreguei {words}, com o nome {name}: {', '.join(symbols)}. É o que vou estudar a seguir.")
 
     def _next(self, name: str, text: str):
         self.memory.set("focus", name)
@@ -269,41 +343,43 @@ class Replies:
         avoid = set(taste.get("avoid", []))
         directional = {b.family for b in BLOCKS.values() if b.directional}
         if directional <= avoid or set(MODES) - {"both"} <= avoid:
-            raise ValueError("that would leave me nothing to build with")
+            raise ValueError("assim não me sobrava nada com que construir")
         self.memory.set("taste", taste)
         self.wake()
 
     def avoid(self, about):
         self._wish({about["kind"]} | ({"both"} if about["kind"] in MODES else set()), "avoid", "favour")
-        return f"Understood. No more {about['kind']} ideas.", []
+        return f"Percebido. Não tento mais ideias {KIND_WORDS[about['kind']]}.", []
 
     def favour(self, about):
         if about["kind"] in ("long", "short"):
             return self.avoid({"kind": "short" if about["kind"] == "long" else "long"})
         self._wish({about["kind"]}, "favour", "avoid")
-        return f"I will lean towards {about['kind']} ideas, and judge them just as hard.", []
+        return f"Vou dar preferência a ideias {KIND_WORDS[about['kind']]}, e julgá-las com a mesma dureza.", []
 
     def wish_clear(self, about):
         self.memory.set("taste", {})
         self.memory.set("focus", None)
         self.wake()
-        return "Back to my own judgement.", []
+        return "Volto a decidir pela minha cabeça.", []
 
     def add(self, about):
-        skip = {"and", "please", "the", "market", "markets", "data", "for", "to", "symbols", "symbol", "me", "also", "some", "a", "too", "now"}
-        words = [w.lower() for w in about["words"]]
-        start = next((i + 1 for i, w in enumerate(words) if w in ("add", "load", "watch", "download")), 0)
+        skip = {"and", "please", "the", "market", "markets", "data", "for", "to", "symbols", "symbol", "me", "also", "some", "a", "too", "now",
+                "e", "o", "os", "as", "ao", "aos", "de", "do", "da", "dos", "das", "com", "para", "por", "se", "faz", "favor", "mercado", "mercados",
+                "dados", "simbolo", "simbolos", "acao", "acoes", "tambem", "agora", "um", "uma"}
+        words = [w.lower().strip(".") for w in about["words"]]
+        start = next((i + 1 for i, w in enumerate(words) if bare(w) in ADD), 0)
         symbols = [w.strip(".") for w in words[start:] if w not in skip]
         if not symbols:
-            return "Tell me which symbols, for example “add NVDA, AMD, MSFT”.", []
+            return "Diz-me quais os símbolos, por exemplo “adiciona NVDA, AMD, MSFT”.", []
         return self.load(symbols)
 
     def load(self, symbols: list[str]):
         symbols = list(dict.fromkeys(s.upper() for s in symbols))
         crypto = all(s.endswith("USDT") for s in symbols)
-        name = "-".join(s.lower().replace("usdt", "") for s in symbols[:3]) + (f"-{len(symbols) - 3}more" if len(symbols) > 3 else "")
+        name = "-".join(s.lower().replace("usdt", "") for s in symbols[:3]) + (f"-mais{len(symbols) - 3}" if len(symbols) > 3 else "")
         name = re.sub(r"[^a-z0-9-]", "", name)[:40].strip("-")
         u = self.ws.fetch(name, "binance" if crypto else "yahoo", symbols, "1d", "2017-08-01" if crypto else "2005-01-01")
         self.memory.set(f"checked:{name}", time.time())
-        alone = " One symbol is thin evidence, so expect little." if len(symbols) == 1 else ""
-        return self._next(name, f"Loaded {', '.join(u['symbols'])} as {name}. I will study it next.{alone}")
+        alone = " Um só símbolo prova pouco, por isso não esperes muito." if len(symbols) == 1 else ""
+        return self._next(name, f"Carreguei {', '.join(u['symbols'])}, com o nome {name}. É o que vou estudar a seguir.{alone}")

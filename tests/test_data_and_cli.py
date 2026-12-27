@@ -19,13 +19,13 @@ def test_csv_round_trip(tmp_path):
 
 
 @pytest.mark.parametrize("content, complaint", [
-    ("a,b\n1,2\n", "needs date"),
-    ("date,open,high,low,close\n", "no rows"),
-    ("date,open,high,low,close\n2020-01-01,1,1,1,x\n", "line 2"),
-    ("date,open,high,low,close\nsoon,1,1,1,1\n", "unreadable date"),
-    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-01,1,1,1,1\n", "unique"),
-    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,1,1,1,-1\n", "positive"),
-    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,1,1,1,nan\n", "positive"),
+    ("a,b\n1,2\n", "precisa das colunas"),
+    ("date,open,high,low,close\n", "não tem linhas"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,x\n", "linha 2"),
+    ("date,open,high,low,close\nsoon,1,1,1,1\n", "data ilegível"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-01,1,1,1,1\n", "únicas"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,1,1,1,-1\n", "positivos"),
+    ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,1,1,1,nan\n", "positivos"),
     ("date,open,high,low,close\n2020-01-01,1,1,1,1\n2020-01-02,5,2,1,4\n", "high/low"),
 ])
 def test_bad_csv_is_refused_with_a_reason(tmp_path, content, complaint):
@@ -71,7 +71,7 @@ def test_a_download_cut_off_halfway_is_tried_again_then_reported(monkeypatch, tr
     replies = [Reply(b"<html>") for _ in range(4)]
     monkeypatch.setattr(data.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(data.urllib.request, "urlopen", lambda *args, **kw: replies.pop())
-    with pytest.raises(DataError, match="download failed"):
+    with pytest.raises(DataError, match="a transferência falhou"):
         data._get_json("https://example.com")
     assert not replies
 
@@ -103,17 +103,17 @@ def test_command_line_end_to_end(tmp_path, capsys):
 
     for i in range(2):
         write_csv(synthetic(f"S{i}", i, n=900), tmp_path / f"S{i}.csv")
-    assert "Holdout sealed from" in run("data", "import", "mine", str(tmp_path / "S0.csv"), str(tmp_path / "S1.csv"))
-    assert "Run 1 on mine" in run("research", "-u", "mine", "--generations", "2", "--batch", "10", "--seed", "1")
+    assert "Dados selados a partir de" in run("data", "import", "mine", str(tmp_path / "S0.csv"), str(tmp_path / "S1.csv"))
+    assert "Pesquisa 1 em mine" in run("research", "-u", "mine", "--generations", "2", "--batch", "10", "--seed", "1")
     listing = run("list", "-u", "mine")
     sid = listing.splitlines()[2].split()[0]
-    assert "Enter" in run("show", sid)
+    assert "quando: " in run("show", sid)
     spec = json.loads(run("show", sid, "--json"))
     (tmp_path / "s.json").write_text(json.dumps(spec))
     assert sid in run("add", str(tmp_path / "s.json"), "-u", "mine")
-    assert "opened" in run("paper", "start", sid, "-u", "mine")
-    assert "equity 10,000.00" in run("paper", "status")
-    assert "score vs average" in run("lessons", "-u", "mine")
+    assert "aberta" in run("paper", "start", sid, "-u", "mine")
+    assert "vale 10\u00a0000" in run("paper", "status")
+    assert "pontuação face à média" in run("lessons", "-u", "mine")
     assert "remember this" in run("journal", "-u", "mine", "--note", "remember this")
-    assert "no universe 'nope'" in run("list", "-u", "nope", code=1)
-    assert "no strategy" in run("show", "ffffffffff", code=1)
+    assert "nenhum mercado 'nope'" in run("list", "-u", "nope", code=1)
+    assert "nenhuma estratégia" in run("show", "ffffffffff", code=1)

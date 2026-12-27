@@ -1,202 +1,216 @@
 # TradeBrain
 
-A trading research brain that works by itself. It picks markets, invents strategies, tests them
-honestly, follows the best with pretend money, remembers everything, and tells you what it did
-and why. It runs on your own computer, with a web app and a command line.
+Um cérebro de pesquisa de trading que trabalha sozinho. Escolhe mercados, inventa estratégias, testa-as
+com honestidade, segue as melhores com dinheiro fictício, lembra-se de tudo, e conta-te o que fez e
+porquê. Corre no teu computador, com uma aplicação no navegador e uma linha de comandos.
 
-It does research and paper trading only. It never connects to a broker or places a real order.
+Só faz pesquisa e contas fictícias. Nunca se liga a uma corretora nem dá uma ordem a sério.
 
-## Start
+## Começar
 
-Needs Python 3.10 or newer.
+Precisa do Python 3.10 ou mais recente.
 
 ```bash
 pip install -e .
-tradebrain serve          # then open http://127.0.0.1:8765
+tradebrain serve          # depois abre http://127.0.0.1:8765
 ```
 
-Press **Start autopilot**. That is all it needs: it finds a market and carries on from there. You
-can close the page. It keeps going as long as `tradebrain serve` is running, and picks up where
-it left off when you start it again.
+Carrega em **Ligar piloto automático**. Não precisa de mais nada: encontra um mercado e continua a partir
+daí. Podes fechar a página. Ele continua enquanto o `tradebrain serve` estiver a correr, e retoma onde
+ficou quando o voltares a abrir.
 
-You can talk to it, by typing or with the Speak button:
+Fala sozinho quando há algo importante: uma estratégia fez o exame, um mercado está terminado, uma conta
+fictícia foi aberta ou fechada ou tem ordens para a próxima abertura, ou algo se avariou. Encontras isso
+na conversa, e um ponto no separador Início avisa-te nas outras páginas. No Início também podes pedir que
+o diga em voz alta, ou que mostre uma notificação quando estás a ver outra coisa, enquanto a página
+estiver aberta num separador.
 
-> brief me · what are you doing · why? · is it luck? · best strategies · explain 7f48 ·
-> what have you learned · paper accounts · focus on crypto · favour momentum · avoid shorts ·
-> add NVDA, AMD, MSFT · paper trade 7f48 · remember that … · pause
+Podes falar com ele, a escrever ou com o botão Falar:
 
-It understands these requests in many wordings and forgives typos, but only these: it matches what
-you say against a fixed list, all on your own computer. To talk to it freely, connect it to Claude.
+> resumo · o que estás a fazer · porquê? · é sorte? · melhores estratégias · explica 7f48 ·
+> o que aprendeste · contas fictícias · foca-te em cripto · favorece momento · evita vendas ·
+> adiciona NVDA, AMD, MSFT · segue 7f48 · lembra-te que … · pausa
 
-Everything also works from the command line:
+Percebe estes pedidos ditos de muitas maneiras, com ou sem acentos, e perdoa gralhas, mas só estes:
+compara o que dizes com uma lista fixa, tudo no teu computador. Também os percebe em inglês, mas responde
+em português. Para falares com ele à vontade, liga-o ao Claude.
+
+Também dá para fazer tudo na linha de comandos, onde os nomes dos comandos são em inglês:
 
 ```bash
-tradebrain autopilot                                                 # run until nothing useful is left (--forever to keep going)
-tradebrain ask what have you learned                                 # the same conversation
-tradebrain data fetch us-etfs SPY QQQ IWM EFA TLT GLD                # add a market yourself: daily bars from Yahoo
+tradebrain autopilot                                                 # corre até não haver nada de útil (--forever para continuar)
+tradebrain ask o que aprendeste                                      # a mesma conversa
+tradebrain data fetch us-etfs SPY QQQ IWM EFA TLT GLD                # juntar tu um mercado: barras diárias do Yahoo
 tradebrain data fetch crypto BTCUSDT ETHUSDT --source binance --start 2017-08-01
-tradebrain research -u us-etfs                                       # one research run
-tradebrain list -u us-etfs                                           # what it remembers
-tradebrain show <id>                                                 # one strategy in plain English
-tradebrain research -u us-etfs --develop <id>                        # improve that strategy
-tradebrain paper start <id> -u us-etfs                               # follow it with pretend money
+tradebrain research -u us-etfs                                       # uma pesquisa
+tradebrain list -u us-etfs                                           # o que tem na memória
+tradebrain show <id>                                                 # uma estratégia em português corrente
+tradebrain research -u us-etfs --develop <id>                        # melhorar essa estratégia
+tradebrain paper start <id> -u us-etfs                               # segui-la com dinheiro fictício
 ```
 
-You can also use your own CSV files (`tradebrain data import NAME A.csv B.csv`, with columns
+Também podes usar os teus ficheiros CSV (`tradebrain data import NOME A.csv B.csv`, com as colunas
 date, open, high, low, close, volume).
 
-## Talk freely, through Claude
+## Falar à vontade, através do Claude
 
-Claude, Anthropic's AI model, can do the talking. Then you can say anything, in any language: "how
-did last night go, and should I believe it?", "stop wasting time on currencies", or "buy when it
-closes above its 50-day average and sell after two weeks: does that work on US stocks?" It looks
-the answer up in the brain's memory, and does what you ask with the same controls you have.
+O Claude, o modelo de IA da Anthropic, pode tratar da conversa. Aí podes dizer o que quiseres, em qualquer
+língua: "como correu a noite, e devo acreditar nisso?", "deixa de perder tempo com moedas", ou "compra
+quando fecha acima da média de 50 dias e vende ao fim de duas semanas: isto funciona em ações americanas?"
+Ele procura a resposta na memória do cérebro, e faz o que pedes com os mesmos controlos que tu tens.
 
-It uses your own account on the [Claude Console](https://platform.claude.com), with its own billing,
-separate from a claude.ai subscription.
+Usa a tua conta na [Claude Console](https://platform.claude.com), com faturação própria, separada de uma
+assinatura do claude.ai.
 
 ```bash
 pip install -e ".[claude]"
-ant auth login            # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-tradebrain claude on      # or tick "Talk freely, through Claude" on the Home page
+ant auth login            # ou define ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+tradebrain claude on      # ou marca "Falar à vontade, através do Claude" no Início
 ```
 
-To use an [API key](https://platform.claude.com/keys/api-keys) on Windows, run
-`setx ANTHROPIC_API_KEY your-key`, open a new terminal, and start TradeBrain from there.
+Para usares uma [chave de API](https://platform.claude.com/keys/api-keys) no Windows, corre
+`setx ANTHROPIC_API_KEY a-tua-chave`, abre um terminal novo, e inicia o TradeBrain a partir dele.
 
-- **What is sent.** When you say something: your message, up to 40 recent ones, your notes, and
-  whatever Claude looks up to answer. Nothing is sent while you are silent, and the research itself never
-  uses Claude. The model needs an account with Anthropic's standard 30-day data retention.
-- **What it costs.** Roughly 2 to 10 US cents an answer at December 2026 prices. That is calculated,
-  not measured; the Console shows what you really spend.
-- **What it can do.** Start, pause and steer the autopilot, load markets, open and close paper
-  accounts, keep notes, and test strategies you describe. "Done" lines under an answer come from the
-  program, not from Claude, so you can see what really changed.
-- **What it cannot do.** Open sealed data, trade real money, or read the news.
+- **O que é enviado.** Quando dizes algo: a tua mensagem, até 40 mensagens recentes, as tuas notas, e o
+  que o Claude consultar para responder. Nada é enviado enquanto estás calado, e a pesquisa em si nunca usa
+  o Claude. O modelo exige uma conta com a retenção de dados normal da Anthropic, de 30 dias.
+- **Quanto custa.** Cerca de 2 a 10 cêntimos de dólar por resposta, aos preços de dezembro de 2026. É um
+  valor calculado, não medido; a Console mostra o que gastas mesmo.
+- **O que pode fazer.** Ligar, pausar e orientar o piloto automático, carregar mercados, abrir e fechar
+  contas fictícias, guardar notas, e testar estratégias que descrevas. As linhas "Feito" por baixo de uma
+  resposta vêm do programa, não do Claude, para veres o que mudou de facto.
+- **O que não pode fazer.** Abrir dados selados, negociar dinheiro a sério, ou ler as notícias.
 
-If Claude cannot be reached, it says why and does nothing. `tradebrain claude off` brings the built-in
-commands back.
+Se não conseguir chegar ao Claude, diz porquê e não faz nada. `tradebrain claude off` volta aos pedidos da
+lista fixa.
 
-## How it works
+## Como funciona
 
-**Deciding.** At every step the autopilot asks what is most worth doing, does it, and writes down
-why. In order: fetch prices that are due, review paper accounts, open new ones, study a market,
-look for a new market, rest. Each market goes through the same life: study it, find out what luck
-alone could do there, examine the best ideas, then leave it alone until new prices arrive. Three
-switches on the Home page control what it may do without asking.
+**Decidir.** A cada passo, o piloto automático pergunta o que mais vale a pena fazer, faz, e escreve
+porquê. Por esta ordem: ir buscar preços novos, rever as contas fictícias, abrir outras, estudar um
+mercado, procurar um mercado novo, descansar. Todos os mercados passam pelo mesmo: estuda-o, descobre o
+que a sorte sozinha conseguiria ali, examina as melhores ideias, e depois deixa-o em paz até haver preços
+novos. Três botões no Início controlam o que pode fazer sem perguntar.
 
-**Inventing.** A strategy is a small recipe made of 14 building blocks (trend, momentum,
-breakout, reversion, volatility, volume) plus exits, stops, targets and position sizing. The
-brain starts from textbook ideas, then mutates, combines and simplifies them.
+**Inventar.** Uma estratégia é uma pequena receita feita de 14 blocos (tendência, momento, rutura,
+reversão, volatilidade, volume), mais saídas, stops, alvos e tamanho das posições. O cérebro começa por
+ideias dos manuais, e depois altera-as, combina-as e simplifica-as.
 
-**Not going round in circles.** It keeps the best strategy *of each kind*, and:
+**Não andar às voltas.** Guarda a melhor estratégia *de cada tipo*, e:
 
-- a strategy that moves like one it already has (over 90% alike) is a copy, however different its
-  rules look, and is only kept if it is clearly better, in place of the old one;
-- each design gets at most 12 settings, so it cannot polish one idea forever;
-- a strategy whose variations keep disappointing is built on less and less, and when only repeats
-  come to mind, it starts from scratch;
-- a market gets a limited number of ideas (one per bar of history it may learn from), fewer if
-  almost nothing new is worth keeping, and is then left alone.
+- uma estratégia que se move como outra que já tem (mais de 90% igual) é uma cópia, por muito diferentes
+  que as regras pareçam, e só fica se for claramente melhor, no lugar da antiga;
+- cada desenho tem no máximo 12 afinações, por isso não pode polir a mesma ideia para sempre;
+- uma estratégia cujas variações desiludem é cada vez menos usada, e quando só lhe ocorrem repetições,
+  começa do zero;
+- cada mercado tem um número limitado de ideias (uma por cada barra do histórico com que pode aprender),
+  menos se quase nada de novo merecer ficar, e depois é deixado em paz.
 
-**Remembering.** Every idea ever tested is stored in one file, `workspace/brain.db`, failures
-included. The brain uses it to skip ideas it has already tried, favour blocks and methods that
-have worked, and carry lessons between markets. Back up that file: it is the brain. It is not
-committed to git.
+**Lembrar.** Todas as ideias testadas ficam num só ficheiro, `workspace/brain.db`, incluindo as que
+falharam. O cérebro usa-o para saltar ideias que já tentou, preferir blocos e métodos que resultaram, e
+levar lições de uns mercados para outros. Faz cópias desse ficheiro: é o cérebro. Não vai para o git.
 
-**Not fooling itself.** Test enough ideas and some will look brilliant by luck. So:
+**Não se enganar a si próprio.** Quem testa ideias suficientes acaba por ver algumas brilhantes por sorte.
+Por isso:
 
-- The newest quarter of each market's history is sealed. The brain never learns from it, and
-  the cut-off date never moves.
-- The score ignores profit that comes from simply riding the market.
-- An idea must beat *pure luck*: the brain repeats its whole search on four copies of the market
-  where a coin decides whether each bar goes up or down. There is nothing to find there, so the
-  best score it reaches is what luck can do. Anything below that never sees the sealed data.
-- It must also have enough trades, survive small parameter changes and double costs, and work on
-  most symbols.
-- Each strategy sees the sealed data once, and a variation that moves like it (over 80% alike)
-  cannot have another go. Every look lowers the confidence in *all* results, on every real market.
-- A market gets three looks, and one more for every 60 new bars.
-- Paper accounts only trade prices that did not exist when the strategy was invented. One that
-  falls much further than it ever did in its history is closed.
+- O quarto mais recente do histórico de cada mercado fica selado. O cérebro nunca aprende com ele, e a
+  data de corte nunca muda.
+- A pontuação ignora o lucro que vem só de acompanhar o mercado.
+- Uma ideia tem de bater a *sorte pura*: o cérebro repete a procura toda em quatro cópias do mercado onde
+  uma moeda ao ar decide se cada barra sobe ou desce. Ali não há nada para encontrar, por isso a melhor
+  pontuação a que chega é o que a sorte consegue. O que ficar abaixo disso nunca vê os dados selados.
+- Também precisa de operações suficientes, de aguentar pequenas mudanças nos parâmetros e o dobro dos
+  custos, e de funcionar na maioria dos símbolos.
+- Cada estratégia vê os dados selados uma só vez, e uma variação que se mova como ela (mais de 80% igual)
+  não tem outra oportunidade. Cada consulta baixa a confiança em *todos* os resultados, em todos os
+  mercados reais.
+- Um mercado tem direito a três consultas, e mais uma por cada 60 barras novas.
+- As contas fictícias só negoceiam preços que não existiam quando a estratégia foi inventada. Uma que caia
+  muito mais do que alguma vez caiu no histórico é fechada.
 
-| Status | Meaning |
+| Estado | O que quer dizer |
 |---|---|
-| Validated | Passed everything, with 95% confidence after allowing for the number of looks |
-| Promising | Did well on unseen data, but luck could still explain it. Worth following on paper |
-| Idea | Good on development data only, which proves little |
-| Failed | Did not hold up on unseen data, or no better than luck would among this many tries |
-| Rejected | Too fragile to be worth a look |
+| Validada | Passou tudo, com 95% de confiança depois de descontar o número de consultas |
+| Promissora | Portou-se bem em dados nunca vistos, mas ainda pode ser sorte. Vale a pena segui-la com dinheiro fictício |
+| Ideia | Só parece boa nos dados de desenvolvimento, o que prova pouco |
+| Falhou | Não se aguentou em dados nunca vistos, ou não fez melhor do que a sorte faria com tantas tentativas |
+| Rejeitada | Frágil demais para merecer uma consulta |
 
-## Does the judging work?
+## O julgamento funciona?
 
-Measured on 22 December 2026:
+Medido a 22 de dezembro de 2026:
 
-| Data | Markets | Ideas tested | Holdout looks | Validated | Promising |
+| Dados | Mercados | Ideias testadas | Consultas aos selados | Validadas | Promissoras |
 |---|---|---|---|---|---|
-| Made up, pure noise (nothing to find) | 12 | 4,800 | 5 | 0 | 1 |
-| Made up, with a planted edge | 6 | 2,400 | 18 | 13 | 5 |
-| Real, chosen and studied by the autopilot | 6 | 15,908 | 3 | 0 | 1 |
+| Inventados, puro ruído (nada para encontrar) | 12 | 4800 | 5 | 0 | 1 |
+| Inventados, com uma vantagem escondida | 6 | 2400 | 18 | 13 | 5 |
+| Reais, escolhidos e estudados pelo piloto automático | 6 | 15 908 | 3 | 0 | 1 |
 
-It finds an edge when one exists and does not validate noise, though noise can still reach
-"promising" now and then.
+Encontra uma vantagem quando ela existe e não valida ruído, embora o ruído ainda possa chegar a
+"promissora" de vez em quando.
 
-The real markets are the six the autopilot turns to by itself. It took about 15 minutes on a 4-core
-machine, and then it rested:
+Os mercados reais são os seis a que o piloto automático recorre sozinho. Demorou cerca de 15 minutos numa
+máquina de 4 núcleos, e depois descansou:
 
-| Market, daily bars | Ideas | Best score | Pure luck | Holdout looks |
+| Mercado, barras diárias | Ideias | Melhor pontuação | Sorte pura | Consultas aos selados |
 |---|---|---|---|---|
-| US stocks, bonds and gold | 2,200 | 0.75 | 0.78 | 0 |
-| US stock sectors | 3,200 | 0.64 | 0.75 | 0 |
-| Large cryptocurrencies | 2,308 | 1.32 | 1.23 | 3 |
-| Country stock funds | 3,000 | 0.80 | 0.83 | 0 |
-| Currency funds | 3,000 | 0.55 | 0.82 | 0 |
-| Commodity funds | 2,200 | 0.51 | 0.91 | 0 |
+| Ações, obrigações e ouro dos EUA | 2200 | 0,75 | 0,78 | 0 |
+| Setores de ações dos EUA | 3200 | 0,64 | 0,75 | 0 |
+| Grandes criptomoedas | 2308 | 1,32 | 1,23 | 3 |
+| Fundos de ações por país | 3000 | 0,80 | 0,83 | 0 |
+| Fundos de moedas | 3000 | 0,55 | 0,82 | 0 |
+| Fundos de matérias-primas | 2200 | 0,51 | 0,91 | 0 |
 
-In five of the six, the best idea was no better than luck, so the sealed data stayed closed. In crypto,
-three ideas beat luck: two failed on unseen data and one came out "promising", at 75% confidence. Even
-that flatters it. The first version of this program had already looked at the same period 7 times,
-which a fresh workspace cannot know. Counting those, confidence is 38%.
+Em cinco dos seis, a melhor ideia não foi melhor do que a sorte, por isso os dados selados ficaram
+fechados. Em cripto, três ideias bateram a sorte: duas falharam em dados nunca vistos e uma saiu
+"promissora", com 75% de confiança. E mesmo isso é favorável demais. A primeira versão deste programa já
+tinha olhado 7 vezes para o mesmo período, o que uma pasta de trabalho nova não pode saber. Contando com
+essas, a confiança é de 38%.
 
-That caution is earned. The first version had no luck test, and spent 14 looks on US ETFs and
-cryptocurrencies. The ideas it examined typically scored 1.12 in development and 0.05 on unseen
-data, and none was validated. Expect that: simple rules on well-known markets rarely hold up, and a
-tool that said otherwise would be the one to worry about.
+Esta cautela tem razão de ser. A primeira versão não tinha teste da sorte, e gastou 14 consultas em ETF
+americanos e criptomoedas. As ideias que examinou pontuavam tipicamente 1,12 no desenvolvimento e 0,05 em
+dados nunca vistos, e nenhuma foi validada. Conta com isso: regras simples em mercados conhecidos raramente
+se aguentam, e uma ferramenta que dissesse o contrário é que seria de desconfiar.
 
-## Limits to know about
+## Limites a conhecer
 
-- Backtests are estimates. Fills assume the next bar's open plus a fixed cost (0.03% per fill for
-  Yahoo, 0.12% for Binance; set your own with `--cost-bps`). Real fills can be worse.
-- Position sizes may be fractional, idle cash earns nothing, and there is no leverage.
-- Symbols you pick today are ones that survived, which flatters any backtest.
-- The holdout guards against luck, not against markets changing. Follow a strategy on paper
-  before trusting it. Nothing here is financial advice.
-- The luck test measures the search, not the future. A strategy can beat luck and still stop working.
-- Your browser turns speech into text for the Speak button. Some browsers, such as Chrome, send the
-  recording to their own online service to do it. Typed text stays on your computer, unless you talk
-  through Claude.
-- Claude has read about how past markets behaved, sealed period included. A strategy you ask it to think
-  up may pass the exam for that reason alone, so trust only its paper account. The autopilot's search
-  never sees that period.
-- Claude can misread you or a result. The pages of the app show the numbers themselves.
-- Yahoo and Binance's public data feeds are free and unofficial, and may change or block access.
+- Os testes no passado são estimativas. As ordens são executadas na abertura da barra seguinte, mais um
+  custo fixo (0,03% por ordem no Yahoo, 0,12% na Binance; define o teu com `--cost-bps`). Na vida real pode
+  ser pior.
+- As posições podem ter frações, o dinheiro parado não rende, e não há alavancagem.
+- Os símbolos que escolhes hoje são os que sobreviveram, o que favorece qualquer teste no passado.
+- Os dados selados protegem da sorte, não de os mercados mudarem. Segue uma estratégia com dinheiro
+  fictício antes de confiares nela. Nada disto é aconselhamento financeiro.
+- O teste da sorte mede a procura, não o futuro. Uma estratégia pode bater a sorte e deixar de funcionar.
+- É o navegador que passa a voz a texto no botão Falar. Alguns, como o Chrome, enviam a gravação para um
+  serviço próprio na internet. O que escreves fica no teu computador, a não ser que fales através do Claude.
+- O Claude leu sobre o comportamento passado dos mercados, incluindo o período selado. Uma estratégia que
+  lhe peças para imaginar pode passar o exame só por isso, por isso confia apenas na conta fictícia dela. A
+  procura do piloto automático nunca vê esse período.
+- O Claude pode perceber-te mal, ou a um resultado. As páginas da aplicação mostram os números em si.
+- Os dados públicos do Yahoo e da Binance são gratuitos e não oficiais, e podem mudar ou bloquear o acesso.
+- O que uma versão anterior escreveu em inglês no diário e na conversa fica como estava.
 
-## Code
+## Código
 
-| File | Job |
+O código, os comentários e as instruções dadas ao Claude estão em inglês. Os textos da aplicação estão em
+português, no sítio onde são usados, e os nomes que se repetem estão em `tradebrain/words.py`.
+
+| Ficheiro | Função |
 |---|---|
-| `tradebrain/strategy.py` | The strategy language: blocks, validation, plain-English descriptions |
-| `tradebrain/backtest.py` | The engine, with pessimistic fill rules |
-| `tradebrain/evaluate.py` | Scoring, robustness checks, the sealed holdout, luck adjustment |
-| `tradebrain/brain.py` | Inventing, learning, and the research loop |
-| `tradebrain/luck.py` | The coin-flip markets that show what luck can do |
-| `tradebrain/autopilot.py` | Deciding what to do next, doing it, and the briefing |
-| `tradebrain/assistant.py` | Understanding what you say, without Claude |
-| `tradebrain/claude.py` | Talking through Claude: what it is told, and the tools it may use |
-| `tradebrain/memory.py` | The SQLite memory |
-| `tradebrain/workspace.py` | Markets, strategy reports, paper accounts |
-| `tradebrain/data.py`, `indicators.py` | Prices and indicators |
-| `tradebrain/server.py`, `web/index.html`, `cli.py` | The web app and command line |
+| `tradebrain/strategy.py` | A linguagem das estratégias: blocos, validação, descrições em português corrente |
+| `tradebrain/backtest.py` | O motor de testes, com regras de execução pessimistas |
+| `tradebrain/evaluate.py` | Pontuação, verificações de robustez, dados selados, desconto pela sorte |
+| `tradebrain/brain.py` | Inventar, aprender, e o ciclo de pesquisa |
+| `tradebrain/luck.py` | Os mercados de cara ou coroa que mostram o que a sorte consegue |
+| `tradebrain/autopilot.py` | Decidir o que fazer a seguir, fazê-lo, e o resumo |
+| `tradebrain/assistant.py` | Perceber o que dizes, sem o Claude |
+| `tradebrain/claude.py` | Falar através do Claude: o que lhe é dito, e as ferramentas que pode usar |
+| `tradebrain/words.py` | Nomes, números e plurais em português |
+| `tradebrain/memory.py` | A memória, em SQLite |
+| `tradebrain/workspace.py` | Mercados, relatórios das estratégias, contas fictícias |
+| `tradebrain/data.py`, `indicators.py` | Preços e indicadores |
+| `tradebrain/server.py`, `web/index.html`, `cli.py` | A aplicação no navegador e a linha de comandos |
 
-To teach the brain a new building block, add one `Block` to the list in `strategy.py`. Run the
-tests with `pip install -e ".[dev]" && pytest`.
+Para ensinares um bloco novo ao cérebro, junta um `Block` à lista em `strategy.py`. Corre os testes com
+`pip install -e ".[dev]" && pytest`.

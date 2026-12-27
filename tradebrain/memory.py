@@ -186,7 +186,7 @@ class Memory:
         """The full id for an unambiguous id prefix."""
         hits = [r["id"] for r in self._rows("SELECT id FROM strategies WHERE substr(id, 1, ?) = ? LIMIT 3", len(prefix), prefix)]
         if len(hits) != 1:
-            raise KeyError(f"no strategy {prefix!r} in memory" if not hits else f"{prefix!r} matches several strategies")
+            raise KeyError(f"não há nenhuma estratégia {prefix!r} na memória" if not hits else f"{prefix!r} corresponde a várias estratégias")
         return hits[0]
 
     # -- exams
@@ -204,12 +204,12 @@ class Memory:
         n = self._row("SELECT COUNT(*) AS n FROM exams e JOIN universes u ON u.name = e.universe WHERE e.raw IS NOT NULL"
                       " AND (u.name = ?1 OR (u.source != 'synthetic'"
                       "   AND (SELECT source FROM universes WHERE name = ?1) != 'synthetic'))", universe)["n"]
-        return n, "at sealed data" + ("" if n == self.looks(universe) else " across all markets")
+        return n, "aos dados selados" + ("" if n == self.looks(universe) else " de todos os mercados")
 
     def opened(self, universe: str) -> list[dict]:
         """The strategies that have been shown this universe's holdout."""
-        return [{**r, "spec": json.loads(r["spec"])} for r in self._rows(
-            "SELECT s.id, s.name, s.spec FROM exams e JOIN strategies s ON s.id = e.strategy_id"
+        return [{"id": r["id"], "spec": json.loads(r["spec"]), "name": name(json.loads(r["spec"]))} for r in self._rows(
+            "SELECT s.id, s.spec FROM exams e JOIN strategies s ON s.id = e.strategy_id"
             " WHERE e.universe = ? AND e.raw IS NOT NULL ORDER BY e.rowid", universe)]
 
     def record_exam(self, sid: str, universe: str, dev_gates: list, holdout: dict | None, raw: float | None) -> None:
@@ -253,7 +253,7 @@ class Memory:
         if row["raw"] is not None:
             status, sure, more = verdict(holdout["trades"], row["raw"], *chances)
             gates += more
-        return {"id": row["id"], "name": row["name"], "niche": row["niche"], "origin": row["origin"],
+        return {"id": row["id"], "name": name(json.loads(row["spec"])), "niche": row["niche"], "origin": row["origin"],
                 "parents": json.loads(row["parents"]), "created_at": row["created_at"], "spec": json.loads(row["spec"]),
                 "universe": row["universe"], "score": row["score"], "status": status, "confidence": sure,
                 "gates": gates, "holdout": holdout}
@@ -329,7 +329,8 @@ class Memory:
                 (sid, universe, start_ts, capital, now())).lastrowid
 
     def papers(self) -> list[dict]:
-        return self._rows("SELECT p.*, s.name, s.spec FROM paper p JOIN strategies s ON s.id = p.strategy_id ORDER BY p.id")
+        return [{**r, "name": name(json.loads(r["spec"]))} for r in self._rows(
+            "SELECT p.*, s.spec FROM paper p JOIN strategies s ON s.id = p.strategy_id ORDER BY p.id")]
 
     def stop_paper(self, paper_id: int, stop_ts: int) -> bool:
         with self.db:
@@ -368,11 +369,12 @@ class Memory:
         return self._rows("SELECT * FROM activity WHERE at >= ? ORDER BY id DESC LIMIT ?", since, limit)
 
     def say(self, who: str, text: str, links: list = ()) -> None:
+        """`who` is "you", "brain" for an answer, or "news" for what the brain brings up by itself."""
         with self.db:
             self.db.execute("INSERT INTO messages (who, text, links, at) VALUES (?, ?, ?, ?)", (who, text, json.dumps(list(links)), now()))
 
-    def messages(self, limit: int = 30) -> list[dict]:
-        rows = self._rows("SELECT * FROM messages ORDER BY id DESC LIMIT ?", limit)
+    def messages(self, limit: int = 30, after: int = 0) -> list[dict]:
+        rows = self._rows("SELECT * FROM messages WHERE id > ? ORDER BY id DESC LIMIT ?", after, limit)
         return [{**r, "links": json.loads(r["links"])} for r in reversed(rows)]
 
     def since(self, when: str) -> dict:
