@@ -123,7 +123,10 @@ def test_autopilot_through_the_page(call, monkeypatch):
     assert call("POST", "/api/research", {"universe": "sim", "generations": 1, "batch": 5, "exams": 0})[0] == 200
     assert finished(call)["stage"] == "finished"
     assert call("POST", "/api/say", {"text": "pause"})[1]["intent"] == "pause"
-    time.sleep(0.5)
+    assert call("GET", "/api/home")[1]["on"] is False  # at once, though the batch in hand is finished first
+    deadline = time.time() + 30
+    while call("GET", "/api/home")[1]["now"]["stage"] != "off" and time.time() < deadline:
+        time.sleep(0.05)
     assert call("GET", "/api/home")[1]["now"]["stage"] == "off"
     assert call("POST", "/api/say", {"text": ""})[0] == 400
 
