@@ -70,6 +70,9 @@ itself when an idea has earned it.
 There is no broker connection and no real money here. What to do with real money is the owner's decision: do not \
 recommend buying or selling anything.
 
+Some of your earlier messages are announcements that the program made by itself, in English, as things happened. Treat \
+them as your own words.
+
 Each message ends with an <app_note> that the program adds, not the owner."""
 
 answering = threading.Lock()

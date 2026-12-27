@@ -76,6 +76,11 @@ class Study:
     note: str
 
 
+def link(card: dict) -> dict:
+    """Points from a message to a strategy."""
+    return {"label": card["name"], "strategy": card["id"], "universe": card["universe"]}
+
+
 def study(ws: Workspace, u: dict) -> Study:
     memory, name, lab = ws.memory, u["name"], ws.lab(u["name"])
     ideas, limit = memory.ideas(name), max(MIN_IDEAS, lab.dev_bars * IDEAS_PER_BAR)
@@ -216,21 +221,29 @@ class Autopilot:
         row = next(p for p in self.ws.paper_report() if p["id"] == a.detail["paper"])
         self.memory.set(f"reviewed:{row['id']}", a.detail["last"])
         worst = self.ws.lab(a.universe).develop(self.memory.spec(row["strategy_id"])).metrics()["max_drawdown"]
+        about = [{"label": row["name"], "strategy": row["strategy_id"], "universe": a.universe}]
         known = f"{row['name']} is at {row['return']:+.1%} after {row['bars']} {'bar' if row['bars'] == 1 else 'bars'}"
         if row["bars"] >= PAPER_MIN_BARS and row["max_drawdown"] < 1.5 * worst:
             self.ws.stop_paper(row["id"])
             text = f"{known}. It fell {-row['max_drawdown']:.1%}, far beyond the {-worst:.1%} in its history, so I stopped following it."
             self.memory.write_journal(text, a.universe)
+            self.memory.say("news", text, about)
             return text
+        orders = [f"{x['next_open']} {x['symbol']}" for x in row["positions"] if x["next_open"] in ("buy", "sell short", "exit")]
+        if orders:
+            self.memory.say("news", f"On paper, {row['name']} will {', '.join(orders)} at the next open.", about)
         if (row["confidence"] or 0) >= PAPER_PROVEN and not self.memory.setting(f"proven:{row['id']}"):
             self.memory.set(f"proven:{row['id']}", True)
             text = f"{known}. That is {row['confidence']:.0%} confidence on prices that did not exist when it was invented."
             self.memory.write_journal(text, a.universe)
+            self.memory.say("news", text, about)
             return text
         return known + "."
 
     def _do_paper_open(self, a: Action) -> str:
         self.ws.open_paper(a.detail["strategy"], a.universe, PAPER_CAPITAL)
+        card = self.memory.strategy(a.detail["strategy"], a.universe)
+        self.memory.say("news", f"{card['name']} on {a.universe} is {card['status']}, so I am following it with {PAPER_CAPITAL:,} of pretend money.", [link(card)])
         return f"Opened a paper account with {PAPER_CAPITAL:,} of pretend money. It trades from the next new bar."
 
     def _do_research(self, a: Action) -> str:
@@ -257,6 +270,10 @@ class Autopilot:
         broken = next((g for g in card["gates"] if not g["passed"]), None)
         text = f"{card['name']}: {card['status']}" + (f" ({broken['label'].lower()}: {broken['detail']})." if broken else ", every check passed.")
         self.memory.write_journal(text, a.universe)
+        if card["holdout"]:  # being too weak for the exam is everyday work, not news
+            came_out = {"validated": "It passed every check.", "promising": "It did well, but luck could still explain that.",
+                        "failed": "It did not hold up."}[card["status"]]
+            self.memory.say("news", f"I tested {card['name']} on prices of {a.universe} it had never seen. {came_out}", [link(card)])
         return text
 
     def _do_settle(self, a: Action) -> str:
@@ -267,6 +284,7 @@ class Autopilot:
         if line and s.best is not None:
             text += f" The best left scores {s.best:.2f}; luck reached {line.best:.2f}."
         self.memory.write_journal(text, a.universe)
+        self.memory.say("news", text + (" Nothing there beats luck." if line and s.best is not None and s.best <= line.best else ""))
         return text
 
     def _do_explore(self, a: Action) -> str:

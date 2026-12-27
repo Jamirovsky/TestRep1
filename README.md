@@ -19,6 +19,12 @@ Press **Start autopilot**. That is all it needs: it finds a market and carries o
 can close the page. It keeps going as long as `tradebrain serve` is running, and picks up where
 it left off when you start it again.
 
+It speaks up by itself when something matters: a strategy took its exam, a market is finished, a paper
+account was opened or closed or has orders for the next open, or something broke. You find it in the
+conversation, and a dot on the Home tab points there from other pages. On the Home page you can also
+have it read aloud, or shown as a notification while you are looking elsewhere, as long as the page
+stays open in a tab.
+
 You can talk to it, by typing or with the Speak button:
 
 > brief me · what are you doing · why? · is it luck? · best strategies · explain 7f48 ·

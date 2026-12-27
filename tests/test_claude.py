@@ -123,7 +123,7 @@ def test_claude_acts_through_its_tools(market, service, talk):
 
 
 def test_it_is_shown_the_recent_talk_and_the_owners_notes(market, service, talk):
-    market.memory.say("brain", "Welcome back.")
+    market.memory.say("news", "Welcome back.")
     talk("one", uses(("remember", {"note": "I dislike oil"})), says("first"))
     talk("two", says("second"))
     *past, last = service.asked[-1]["messages"]

@@ -11,7 +11,7 @@ import time
 from difflib import get_close_matches
 from typing import Callable
 
-from .autopilot import FRONTIER, briefing, study
+from .autopilot import FRONTIER, briefing, link, study
 from .data import DataError
 from .memory import now
 from .strategy import BLOCKS, MODES, describe
@@ -114,10 +114,6 @@ def respond(ws: Workspace, said: str, wake: Callable[[], None] = lambda: None) -
         text, links = f"I could not do that: {err.args[0] if err.args else err}", []
     ws.memory.say("brain", text, links)
     return {"text": text, "links": links, "intent": intent}
-
-
-def link(card: dict) -> dict:
-    return {"label": card["name"], "strategy": card["id"], "universe": card["universe"]}
 
 
 class Replies:

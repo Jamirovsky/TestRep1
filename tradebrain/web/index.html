@@ -127,6 +127,9 @@ details summary { cursor: pointer; color: var(--ink-2); margin-top: 12px; font-s
 .talk .you { justify-self: end; background: var(--action); color: var(--action-ink); }
 .talk small { display: block; margin-top: 4px; color: var(--ink-2); }
 .talk .wait { color: var(--ink-2); }
+.talk p { margin: 0; }
+.talk time { justify-self: center; font-size: 12px; color: var(--ink-2); }
+nav .new { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--action); vertical-align: middle; }
 .talk a { display: inline-block; margin: 4px 12px 0 0; font-weight: 550; text-underline-offset: 3px; }
 .did { max-height: 560px; overflow-y: auto; }
 .say { display: flex; gap: 8px; }
@@ -316,9 +319,12 @@ addEventListener("hashchange", () => { render(); $("main").focus({ preventScroll
 let ticket = 0;
 async function render() {
   const mine = ++ticket;
+  ear?.abort();
   let [, page = "home", arg] = location.hash.split("/");
   const tab = page === "strategy" ? "strategies" : page;
+  if (tab === "home") unread = false;
   $("nav").replaceChildren(...TABS.map(([k, label]) => h("a", { href: "#/" + k, "aria-current": k === tab && "page" }, label)));
+  mark();
   let view;
   try {
     await loadUniverses();
@@ -385,10 +391,27 @@ const DID = { ...DOING, update: "New prices", "paper-review": "Paper account rev
 const MAY = [["update_data", "Fetch new prices", "From Yahoo and Binance, for markets it already has"], ["add_markets", "Add markets", "When everything loaded is studied out"], ["open_paper", "Open and close paper accounts", "Pretend money only"]];
 const clock = (at) => new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function speak(words, lang) {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(words), { lang }));
+// It speaks up by itself: on every page, aloud, as a notification or as a dot on the Home tab.
+let told = null, unread = false, ear = null, asked = false;   // the last message known, news not looked at, the open microphone, a spoken question
+const mark = () => { const home = $("nav").querySelector('[href="#/home"]'); home.querySelector(".new")?.remove(); if (unread) home.append(h("span", { class: "new", role: "img", "aria-label": "news" })); };
+const notifies = () => store.get("notify") === "1" && window.Notification?.permission === "granted";
+async function listen() {
+  const { last, said, claude } = await api("/api/messages?after=" + (told ?? 0));
+  const fresh = told === null ? [] : said.filter((m) => m.id > told);
+  told = Math.max(told ?? 0, last);
+  for (const m of fresh) {
+    const news = m.who === "news";
+    if (news && !["", "#/", "#/home"].includes(location.hash)) { unread = true; mark(); }
+    // Never talk into an open microphone: it would take that for an order.
+    if (window.speechSynthesis && !ear && (store.get("aloud") === "1" || (asked && !news))) {
+      if (!news) speechSynthesis.cancel();
+      speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(m.text), { lang: claude && !news ? navigator.language : "en-US" }));   // it answers in English without Claude
+    }
+    if (!news) asked = false;
+    if (notifies() && !document.hasFocus()) try {
+      new Notification("TradeBrain", { body: m.text, tag: "tradebrain-" + m.id }).onclick = () => { focus(); location.hash = "#/home"; };
+    } catch {}   // phones only allow it from an installed app
+  }
 }
 
 async function homePage() {
@@ -402,9 +425,16 @@ async function homePage() {
   const input = h("input", { "aria-label": "Talk to the brain", placeholder: "Ask or tell me something", autocomplete: "off", maxlength: 4000 });
   const aloud = h("input", { type: "checkbox", onchange: (e) => { store.set("aloud", e.target.checked ? "1" : ""); if (!e.target.checked) window.speechSynthesis?.cancel(); } });
   aloud.checked = store.get("aloud") === "1";
+  const notify = h("input", { type: "checkbox", onchange: act(async () => {
+    const on = notify.checked && await Notification.requestPermission() === "granted", refused = notify.checked && !on;
+    notify.checked = on;
+    store.set("notify", on ? "1" : "");
+    if (refused) throw new Error("The browser is not letting me show notifications. You can change that in its settings for this page.");
+  }) });
+  notify.checked = notifies();
   const boxes = Object.fromEntries(MAY.map(([k]) => [k, h("input", { type: "checkbox", onchange: act(async (e) => { await api("/api/autopilot", { [k]: e.target.checked }); }) })]));
   const claude = h("input", { type: "checkbox", onchange: act(async (e) => { await api("/api/claude", { on: e.target.checked }); await refresh(); }) });
-  let last = { on: false }, heard = "", drawn = "", waiting = "";
+  let last = { on: false }, heard = "", drawn = "", waiting = "", before = 0;
   const lang = () => (last.claude ? navigator.language : "en-US");   // the built-in commands are English
 
   async function ask(words, spoken) {
@@ -412,21 +442,23 @@ async function homePage() {
     if (waiting) throw new Error("I am still answering your last message.");
     input.value = "";
     waiting = words;
+    before = last.messages.at(-1)?.id ?? 0;
+    asked = !!spoken;
     try {
       paint(last);
       const reply = await api("/api/say", { text: words });
-      if (aloud.checked || spoken) speak(reply.text, lang());
+      await listen();
       talk.closest(".panel")?.querySelector(":scope > .error")?.remove();   // "I am still answering"
       if (["add", "pack", "claude"].includes(reply.intent)) await loadUniverses();
     } catch (err) { input.value ||= words; throw err; } finally { waiting = ""; }
     await refresh();
   }
   const Listener = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let ear = null;
   const mic = Listener && h("button", { type: "button", "aria-pressed": "false", onclick: act(async () => {
     if (ear) return ear.stop();
     const panel = talk.closest(".panel"), fail = (text) => { panel.querySelector(":scope > .error")?.remove(); panel.append(h("div", { class: "error", role: "alert" }, text)); };
     ear = Object.assign(new Listener(), { lang: lang(), interimResults: true });
+    window.speechSynthesis?.cancel();
     const rest = () => { ear = null; mic.textContent = "Speak"; mic.classList.remove("listening"); mic.setAttribute("aria-pressed", "false"); };
     ear.onresult = (e) => { const r = e.results[e.results.length - 1]; input.value = r[0].transcript; if (r.isFinal) ask(r[0].transcript, true).catch((err) => fail(err.message)); };
     ear.onerror = (e) => { if (!["no-speech", "aborted"].includes(e.error)) fail(e.error === "not-allowed" ? "The browser is not letting me use the microphone." : `I could not hear you (${e.error}).`); };
@@ -456,10 +488,11 @@ async function homePage() {
     const said = JSON.stringify([d.messages.map((m) => m.id), waiting]);
     if (said !== heard) {
       heard = said;
-      const bubble = (m) => h("div", { class: m.who }, m.text, m.links.map((l) => (l.done ? h("small", {}, "Done: " + l.done) :
-        h("a", { href: "#/strategy/" + l.strategy, onclick: () => choose(l.universe) }, l.label))));
-      talk.replaceChildren(...(d.messages.length || waiting ? d.messages.map(bubble) : [h("div", {}, "Hello. Ask me anything about the research, or just press start.")]));
-      if (waiting) talk.append(...(d.messages.at(-1)?.who === "you" ? [] : [h("div", { class: "you" }, waiting)]), h("div", { class: "wait" }, "Thinking…"));
+      const bubble = (m) => h("div", { class: m.who }, m.text, m.links.filter((l) => l.done).map((l) => h("small", {}, "Done: " + l.done)),
+        h("p", {}, m.links.filter((l) => l.strategy).map((l) => h("a", { href: "#/strategy/" + l.strategy, onclick: () => choose(l.universe) }, l.label))));
+      const gap = (m, i) => (new Date(m.at) - new Date(d.messages[i - 1]?.at ?? 0) > 30 * 60000 ? [h("time", { datetime: m.at }, clock(m.at)), bubble(m)] : bubble(m));
+      talk.replaceChildren(...(d.messages.length || waiting ? d.messages.flatMap(gap) : [h("div", {}, "Hello. Ask me anything about the research, or just press start.")]));
+      if (waiting) talk.append(...(d.messages.some((m) => m.id > before && m.who === "you") ? [] : [h("div", { class: "you" }, waiting)]), h("div", { class: "wait" }, "Thinking…"));
       talk.scrollTop = talk.scrollHeight;
     }
     const rest = JSON.stringify([d.studies, d.activity, d.reality]);
@@ -475,11 +508,11 @@ async function homePage() {
   }
   async function refresh() { paint(await api("/api/home")); }
 
-  const greet = await api("/api/hello", {});
-  if (greet.text && aloud.checked) speak(greet.text, "en-US");
+  await api("/api/hello", {});
+  await listen();
   await refresh();
   const loop = async () => {
-    if (!orb.isConnected) { ear?.abort(); return; }   // another page was opened
+    if (!orb.isConnected) return;   // another page was opened
     if (!document.hidden) try { await refresh(); } catch (err) { title.textContent = "Not connected"; why.textContent = err.message; orb.setAttribute("class", "orb"); }
     setTimeout(loop, 1500);
   };
@@ -494,7 +527,8 @@ async function homePage() {
           h("div", { class: "chips" }, ["Brief me", "Why?", "Best strategies", "Is it luck?", "Paper accounts", "Help"].map((x) => h("button", { type: "button", onclick: act(() => ask(x)) }, x))),
           h("label", { class: "switch", style: "padding-bottom:0" }, claude, h("span", {}, "Talk freely, through Claude",
             h("small", {}, "Say anything, in any language. Your messages, and the results Claude looks up here to answer them, are sent to Anthropic on your own API account, which charges for each answer."))),
-          window.speechSynthesis && h("label", { class: "switch", style: "padding-bottom:0" }, aloud, h("span", {}, "Speak answers aloud")),
+          window.speechSynthesis && h("label", { class: "switch", style: "padding-bottom:0" }, aloud, h("span", {}, "Speak aloud", h("small", {}, "Answers, and news as it happens"))),
+          window.Notification && h("label", { class: "switch", style: "padding-bottom:0" }, notify, h("span", {}, "Notify me when I am looking elsewhere", h("small", {}, "While this page stays open in a tab"))),
           mic && h("p", { class: "muted", style: "margin:8px 0 0;font-size:13px" }, "The Speak button uses your browser's speech recognition. Some browsers, such as Chrome, send the recording to their own online service.")),
         h("section", { class: "panel" }, h("h2", {}, "Markets"), studies, reality)),
       h("div", {},
@@ -699,7 +733,16 @@ function marketForm() {
     }) }, "Add market"), h("p", { class: "muted", style: "margin:12px 0 0" }, "The newest quarter of the history is sealed as a holdout, and that date never moves."));
 }
 
-render().then(watch);
+async function stayInTouch() {
+  try { await listen(); } catch {}   // the Home page says when the program is not running
+  setTimeout(stayInTouch, 5000);
+}
+(async () => {
+  try { await listen(); } catch {}   // from here on, anything new is news
+  setTimeout(stayInTouch, 5000);
+  await render();
+  watch();
+})();
 </script>
 </body>
 </html>

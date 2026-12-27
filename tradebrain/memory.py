@@ -368,11 +368,12 @@ class Memory:
         return self._rows("SELECT * FROM activity WHERE at >= ? ORDER BY id DESC LIMIT ?", since, limit)
 
     def say(self, who: str, text: str, links: list = ()) -> None:
+        """`who` is "you", "brain" for an answer, or "news" for what the brain brings up by itself."""
         with self.db:
             self.db.execute("INSERT INTO messages (who, text, links, at) VALUES (?, ?, ?, ?)", (who, text, json.dumps(list(links)), now()))
 
-    def messages(self, limit: int = 30) -> list[dict]:
-        rows = self._rows("SELECT * FROM messages ORDER BY id DESC LIMIT ?", limit)
+    def messages(self, limit: int = 30, after: int = 0) -> list[dict]:
+        rows = self._rows("SELECT * FROM messages WHERE id > ? ORDER BY id DESC LIMIT ?", after, limit)
         return [{**r, "links": json.loads(r["links"])} for r in reversed(rows)]
 
     def since(self, when: str) -> dict:

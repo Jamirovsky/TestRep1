@@ -103,6 +103,41 @@ def test_a_broken_paper_account_is_closed(market, monkeypatch):
     assert "stopped following it" in said and market.memory.papers()[0]["stop_ts"]
 
 
+def news(ws):
+    return [m["text"] for m in ws.memory.messages(100) if m["who"] == "news"]
+
+
+def test_it_speaks_up_when_something_matters(market, small, monkeypatch):
+    """The owner is told by itself: of exams, finished markets, and everything that happens to a paper account."""
+    drive(market)
+    assert news(market)[-1].startswith("Finished with sim after 60 ideas") and not any("tried in all" in n for n in news(market))
+    drive(market)
+    count = len(news(market))
+    assert count == len(set(news(market)))  # resting again is no news
+
+    card = market.add_strategy("sim", CLASSICS[2])
+    pilot = Autopilot(market)
+    exam = ap.Action("exam", "", "sim", {"strategy": card["id"]})
+    for came_out, words in (({"status": "rejected", "holdout": None}, None), ({"status": "failed", "holdout": {"trades": 40}}, "did not hold up"),
+                            ({"status": "validated", "holdout": {"trades": 40}}, "passed every check")):
+        monkeypatch.setattr("tradebrain.brain.Brain.examine", lambda self, *a, out=came_out: {**card, "gates": [], **out})
+        pilot._do_exam(exam)
+        assert (words in news(market)[-1]) if words else len(news(market)) == count
+    assert market.memory.messages(1)[0]["links"] == [{"label": card["name"], "strategy": card["id"], "universe": "sim"}]
+
+    pilot._do_paper_open(ap.Action("paper-open", "", "sim", {"strategy": card["id"]}))
+    assert "pretend money" in news(market)[-1]
+    row, holds = market.paper_report()[0], lambda order: [{"symbol": "S0", "next_open": order}, {"symbol": "S1", "next_open": "wait"}]
+    review = ap.Action("paper-review", "", "sim", {"paper": row["id"], "last": 1})
+    for change, words in (({"positions": holds("hold")}, None), ({"positions": holds("sell short")}, "will sell short S0 at the next open"),
+                          ({"positions": [], "bars": 90, "confidence": 0.99}, "99% confidence"),
+                          ({"positions": holds("buy"), "bars": 90, "max_drawdown": -0.9}, "stopped following it")):
+        before = len(news(market))
+        monkeypatch.setattr(type(market), "paper_report", lambda self, row={**row, **change}: [row])
+        pilot._do_paper_review(review)
+        assert len(news(market)) == before + bool(words) and (not words or words in news(market)[-1])
+
+
 def test_being_offline_is_not_held_against_a_market(ws, small, monkeypatch):
     clock = [1_000_000.0]
     monkeypatch.setattr(ap, "FRONTIER", [(n, "yahoo", ["S0"], "2005-01-01", n) for n in ("one", "two")])

@@ -117,6 +117,9 @@ class Worker:
         except Exception as err:
             traceback.print_exc()
             workspace.memory.log("error", None, "Something broke while I was working.", f"{err}. I will try again in a few minutes.")
+            words = f"Something broke while I was working: {err}. I will keep trying every few minutes."
+            if words not in (m["text"] for m in workspace.memory.messages(5)):  # once is enough
+                workspace.memory.say("news", words)
             self.autopilot = {"stage": "error", "why": str(err)}
             return 300
         return max(1.0, action.detail["until"] - time.time()) if action.kind == "rest" else 0
@@ -237,8 +240,17 @@ def hello(ws, job, query, body):
         return {"text": None}
     words = briefing(ws, seen)
     ws.memory.set("seen_at", now())
-    ws.memory.say("brain", words)
+    ws.memory.say("news", words)
     return {"text": words}
+
+
+def messages(ws, job, query, body):
+    """What the brain has said after a message the page knows of, to read it out or show a notification."""
+    recent, after = ws.memory.messages(1), query.get("after", "")
+    if not after.isdecimal():
+        raise ValueError("after must be the number of a message")
+    return {"last": recent[0]["id"] if recent else 0, "claude": ws.memory.setting("claude", False),
+            "said": [m for m in ws.memory.messages(20, int(after)) if m["who"] != "you"]}
 
 
 def add_note(ws, job, query, body):
@@ -273,6 +285,7 @@ ROUTES = [(method, re.compile(pattern), fn) for method, pattern, fn in [
     ("POST", r"/api/say", say),
     ("POST", r"/api/claude", set_claude),
     ("POST", r"/api/hello", hello),
+    ("GET", r"/api/messages", messages),
     ("GET", r"/api/brain", brain_state),
     ("POST", r"/api/journal", add_note),
     ("GET", r"/api/research", lambda ws, job, q, b: job.status),
