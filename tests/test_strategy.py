@@ -97,14 +97,12 @@ def test_noise_area_uses_only_past_sessions():
 
 
 def test_utc_range_follows_the_american_summer():
-    from datetime import datetime, timezone
-    from zoneinfo import ZoneInfo
     from tradebrain.indicators import _utc
-    ts = np.arange(1_640_995_200, 1_798_761_600, 86400) + 12 * 3600  # noon on the broker's clock, 2022 to 2026
-    flat = np.ones(len(ts))
-    ny = ZoneInfo("America/New_York")
-    want = [datetime.fromtimestamp(t - 7 * 3600, timezone.utc).replace(tzinfo=ny).timestamp() for t in ts.tolist()]
-    assert _utc(Bars("X", ts, flat, flat, flat, flat, flat)).tolist() == want
+    changes = [("2022-03-13", "2022-11-06"), ("2023-03-12", "2023-11-05"), ("2024-03-10", "2024-11-03"), ("2025-03-09", "2025-11-02"), ("2026-03-08", "2026-11-01")]
+    days = np.arange("2022-01-01", "2027-01-01", dtype="datetime64[D]")
+    summer = np.any([(days >= np.datetime64(a)) & (days < np.datetime64(b)) for a, b in changes], axis=0)
+    ts, flat = days.astype(int) * 86400 + 12 * 3600, np.ones(len(days))
+    assert ((ts - _utc(Bars("X", ts, flat, flat, flat, flat, flat))) // 3600 == np.where(summer, 3, 2)).all()
 
 
 def test_utc_range_breaks_only_in_its_window():
