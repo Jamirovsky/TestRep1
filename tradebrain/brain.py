@@ -24,6 +24,7 @@ from .luck import LuckLine
 from .memory import SHRINK, Memory, now
 from .strategy import (BLOCKS, BREAKEVEN, EXIT_BLOCKS, EXIT_HOUR, EXTRAS, INTRADAY, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR,
                        VOL_TARGET, SpecError, design, families, name, niche, normalize, spec_id)
+from .words import STATUS, count, num, signed, whole
 
 EXPLORE = 0.3  # share of block choices made with no regard to past results
 LINEAGE_SIZE = 20
@@ -263,7 +264,7 @@ class Brain:
         if focus:
             spec = memory.spec(focus)
             if spec is None:
-                raise KeyError(f"no strategy {focus!r} in memory")
+                raise KeyError(f"não há nenhuma estratégia {focus!r} na memória")
             before, shape = self.lab.measure(spec)
         run_id = memory.start_run(self.universe, focus, self.seed, before)
         trials = recalled = kept = 0
@@ -347,19 +348,19 @@ class Brain:
         """Put one remembered strategy through its checks; open the holdout only if it earns that."""
         card = self.memory.strategy(sid, self.universe)
         if card is None:
-            raise KeyError(f"strategy {sid!r} has not been tried on {self.universe}")
+            raise KeyError(f"a estratégia {sid!r} não foi testada em {self.universe}")
         if card["status"] != "idea":
             return card  # one exam each, no second chances
         twin = self.twin(card["spec"])
-        gates = [gate("A new idea", twin is None, f"moves {twin[1]:.0%} like {twin[0]}, which has already seen the sealed data"
-                      if twin else "unlike anything already shown the sealed data")]
+        gates = [gate("Ideia nova", twin is None, f"move-se {twin[1]:.0%} como outra que já viu os dados selados ({twin[0]})"
+                      if twin else "diferente de tudo o que já viu os dados selados")]
         gates += self.lab.dev_gates(card["spec"])
         if card["origin"] != "user" and all(g["passed"] for g in gates):  # your own idea was not picked from thousands
             line = self.luck.catch_up(self.memory.ideas(self.universe), should_stop, on_progress)
             if line is None:
                 return card  # stopped before luck could be measured
-            gates.append(gate("Beats pure luck", card["score"] > line.best,
-                              f"score {card['score']:.2f}; the same search on {line.worlds} coin-flip markets reached {line.best:.2f}"))
+            gates.append(gate("Bate a sorte pura", card["score"] > line.best,
+                              f"pontuação {num(card['score'])}; a mesma procura em {line.worlds} mercados de cara ou coroa chegou a {num(line.best)}"))
         holdout = raw = None
         if all(g["passed"] for g in gates):
             holdout, raw = self.lab.holdout_exam(card["spec"])
@@ -379,40 +380,41 @@ class Brain:
             done.append(card["id"])
             spent += card["holdout"] is not None
             on_progress({"stage": "examining", "examined": len(done), "looks": spent,
-                         "last": f"{card['name']}, " + ("holdout opened" if card["holdout"] else "rejected in development")})
+                         "last": f"{card['name']}, " + ("dados selados abertos" if card["holdout"] else "rejeitada no desenvolvimento")})
         return [self.memory.strategy(sid, self.universe) for sid in done]  # re-read: later looks lower earlier confidence
 
     def _reflect(self, s: dict) -> str:
         """The journal entry: what was tried, what came of it, what seems to work."""
-        goal = f"developing {name(self.memory.spec(self.focus))}" if self.focus else "looking for new strategies"
-        lines = [f"Run {s['run_id']} on {self.universe}, {goal}: tested {s['trials']} new ideas and skipped "
-                 f"{s['recalled']} already tried or worn out."]
+        goal = f"a desenvolver {name(self.memory.spec(self.focus))}" if self.focus else "à procura de estratégias novas"
+        lines = [f"Pesquisa {s['run_id']} em {self.universe}, {goal}: testei {count(s['trials'], 'ideia nova', 'ideias novas')} e saltei "
+                 f"{whole(s['recalled'])} já tentadas ou gastas."]
         if s["state"] == "stopped":
-            lines[0] += " Stopped early, so no exams were taken."
+            lines[0] += " Parou a meio, por isso não houve exames."
         if s["best_after"] is None:
             return lines[0]
         if s["best_before"] is None:
-            lines.append(f"Best development score so far: {s['best_after']:.2f}.")
+            lines.append(f"Melhor pontuação no desenvolvimento até agora: {num(s['best_after'])}.")
         elif s["best_after"] > s["best_before"]:
-            lines.append(f"Best development score rose from {s['best_before']:.2f} to {s['best_after']:.2f}.")
+            lines.append(f"A melhor pontuação no desenvolvimento subiu de {num(s['best_before'])} para {num(s['best_after'])}.")
         else:
-            lines.append(f"Best development score stayed at {s['best_before']:.2f}.")
+            lines.append(f"A melhor pontuação no desenvolvimento ficou em {num(s['best_before'])}.")
         turned_away = [c for c in s["examined"] if c["status"] == "rejected"]
         if turned_away:
-            lines.append(f"{len(turned_away)} strong-looking ideas failed development checks and never reached the holdout.")
+            lines.append("Uma ideia que parecia forte falhou nas verificações e não chegou a ver os dados selados." if len(turned_away) == 1 else
+                         f"{len(turned_away)} ideias que pareciam fortes falharam nas verificações e não chegaram a ver os dados selados.")
         for c in s["examined"]:
             if c["status"] == "rejected":
                 continue
             broken = next((g for g in c["gates"] if not g["passed"]), None)
-            lines.append(f"{c['name']}: {c['status']}" + (f" ({broken['label'].lower()}: {broken['detail']})." if broken else "."))
+            lines.append(f"{c['name']}: {STATUS[c['status']]}" + (f" (não passou em “{broken['label']}”: {broken['detail']})." if broken else "."))
         line = self.luck.line() if self.luck else None
         if not s["examined"] and line and s["best_after"] <= line.best:
-            lines.append(f"Nothing went to the holdout: the same search on coin-flip markets reached {line.best:.2f}, so luck explains this.")
+            lines.append(f"Nada chegou aos dados selados: a mesma procura em mercados de cara ou coroa chegou a {num(line.best)}, por isso a sorte explica isto.")
         lessons = [x for x in self.memory.lessons(self.universe) if x["role"] == "entry" and x["trials"] >= SHRINK]
-        tell = lambda some: ", ".join(f"{x['label']} ({x['lift']:+.2f} over {x['trials']})" for x in some)
+        tell = lambda some: ", ".join(f"{x['label']} ({signed(x['lift'])} em {x['trials']})" for x in some)
         helped, hurt = [x for x in lessons if x["lift"] > 0][:3], [x for x in lessons[::-1] if x["lift"] < 0][:3]
         if helped:
-            lines.append(f"Entry blocks that have helped most: {tell(helped)}.")
+            lines.append(f"Blocos de entrada que mais ajudaram: {tell(helped)}.")
         if hurt:
-            lines.append(f"Least useful: {tell(hurt)}.")
+            lines.append(f"Os menos úteis: {tell(hurt)}.")
         return "\n".join(lines)

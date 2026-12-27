@@ -24,9 +24,9 @@ NOMES = {"stop.atr": "Stop (ATR)", "take_atr": "Alvo (ATR)", "max_hold": "Barras
 
 def rotulo(spec: dict, caminho: tuple) -> str:
     """Nome de um parâmetro para mostrar, por exemplo 'Entrada 1 · n'."""
-    from .pt import BLOCOS
+    from tradebrain.strategy import BLOCKS
     if caminho[0] in ("entry", "exit"):
-        return f"{BLOCOS[spec[caminho[0]][caminho[1]]['block']][0]} · {caminho[3]}" + (" (saída)" if caminho[0] == "exit" else "")
+        return f"{BLOCKS[spec[caminho[0]][caminho[1]]['block']].label} · {caminho[3]}" + (" (saída)" if caminho[0] == "exit" else "")
     return NOMES[".".join(map(str, caminho))]
 
 

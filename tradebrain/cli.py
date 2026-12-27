@@ -9,8 +9,17 @@ import time
 from pathlib import Path
 
 from . import __version__, data
-from .strategy import describe
+from .strategy import families
+from .words import FAMILIES, MODES, STATUS, change, count, num, signed, whole
 from .workspace import Workspace
+
+
+ORIGINS = {"classic": "clássico dos manuais", "transfer": "trazida de outro mercado", "tune": "afinação", "swap": "troca de bloco", "add": "bloco acrescentado",
+           "drop": "simplificação", "reshape": "mudança de gestão", "cross": "cruzamento", "fresh": "ideia nova", "user": "montada por ti"}
+DOING = {"update": "preços novos", "paper-review": "rever conta fictícia", "paper-open": "abrir conta fictícia", "research": "inventar", "luck": "medir a sorte",
+         "exam": "exame", "settle": "terminar", "explore": "mercado novo", "rest": "descanso"}
+HOLDING = {"long": "comprado", "short": "vendido", "flat": "fora"}
+NEXT = {"buy": "comprar", "sell short": "vender a descoberto", "exit": "fechar", "hold": "manter", "wait": "ficar de fora"}
 
 
 def table(rows: list[list], head: list[str]) -> str:
@@ -20,26 +29,26 @@ def table(rows: list[list], head: list[str]) -> str:
 
 
 def pct(x) -> str:
-    return "-" if x is None else f"{x:+.1%}"
+    return "-" if x is None else change(x)
 
 
 def show_card(ws: Workspace, sid: str, universe: str) -> None:
     c = ws.inspect(sid, universe)
-    print(f"{c['name']}  [{c['id']}]  {c['status'].upper()} on {universe}")
+    print(f"{c['name']}  [{c['id']}]  {STATUS[c['status']].upper()} em {universe}")
     for label, words in c["rules"].items():
         print(f"  {label}: {words}")
-    print(f"  Invented by: {c['origin']}" + (f" from {', '.join(c['parents'])}" if c["parents"] else ""))
-    columns = [("Development", c["dev"])] + ([("Holdout", c["holdout"])] if c["holdout"] else [])
+    print(f"  Origem: {ORIGINS[c['origin']]}" + (f", a partir de {', '.join(c['parents'])}" if c["parents"] else ""))
+    columns = [("Desenvolvimento", c["dev"])] + ([("Dados selados", c["holdout"])] if c["holdout"] else [])
     rows = [[label, *(fmt(m[key]) for _, m in columns)] for label, key, fmt in [
-        ("Period", "from", str), ("  to", "to", str), ("Sharpe", "sharpe", "{:.2f}".format),
-        ("Sharpe without market exposure", "alpha_sharpe", "{:.2f}".format), ("Yearly return", "cagr", pct),
-        ("Worst drawdown", "max_drawdown", pct), ("Trades", "trades", str), ("Time in market", "exposure", "{:.0%}".format),
-        ("Buy and hold: yearly return", "market_cagr", pct), ("Buy and hold: Sharpe", "market_sharpe", "{:.2f}".format)]]
+        ("Período", "from", str), ("  até", "to", str), ("Sharpe", "sharpe", num),
+        ("Sharpe sem a exposição ao mercado", "alpha_sharpe", num), ("Retorno anual", "cagr", pct),
+        ("Maior queda", "max_drawdown", pct), ("Operações", "trades", str), ("Tempo no mercado", "exposure", "{:.0%}".format),
+        ("Comprar e manter: retorno anual", "market_cagr", pct), ("Comprar e manter: Sharpe", "market_sharpe", num)]]
     print("\n" + table(rows, ["", *(name for name, _ in columns)]))
     if not c["holdout"]:
-        print("\nHoldout results are sealed until this strategy passes its exam: tradebrain exam", c["id"][:6], "-u", universe)
+        print("\nOs dados selados só se abrem se esta estratégia merecer o exame: tradebrain exam", c["id"][:6], "-u", universe)
     for g in c["gates"]:
-        print(f"  [{'pass' if g['passed'] else 'FAIL'}] {g['label']}: {g['detail']}")
+        print(f"  [{'sim' if g['passed'] else 'NÃO'}] {g['label']}: {g['detail']}")
 
 
 # ---------------------------------------------------------------- commands
@@ -56,12 +65,12 @@ def cmd_data_import(ws, a):
 
 def cmd_data_demo(ws, a):
     announce(ws.create_synthetic(a.name or f"demo-{a.kind}", a.kind, a.seed))
-    print("This is made-up data. It shows how the brain behaves, not how markets do.")
+    print("São dados inventados. Mostram como o cérebro se comporta, não como os mercados se comportam.")
 
 
 def announce(u):
-    print(f"Universe {u['name']!r}: {', '.join(u['symbols'])} ({u['interval']} bars, {u['cost_bps']:g} bps per fill)")
-    print(f"Holdout sealed from {data.iso(u['holdout_start'])} on.")
+    print(f"Mercado {u['name']!r}: {', '.join(u['symbols'])} (barras de {u['interval']}, custo de {num(u['cost_bps'] / 100)}% por ordem)")
+    print(f"Dados selados a partir de {data.iso(u['holdout_start'])}.")
 
 
 def cmd_data_update(ws, a):
@@ -73,14 +82,14 @@ def cmd_data_append(ws, a):
 
 
 def show_added(added):
-    print("New bars: " + ", ".join(f"{s} +{n}" for s, n in added.items()))
+    print("Barras novas: " + ", ".join(f"{s} +{n}" for s, n in added.items()))
 
 
 def cmd_data_list(ws, a):
     rows = [[u["name"], u["source"], u["interval"], ",".join(u["symbols"]), data.iso(u["holdout_start"]), u["trials"], u["looks"]]
             for u in ws.memory.universes()]
-    print(table(rows, ["universe", "source", "bars", "symbols", "holdout from", "ideas tried", "holdout looks"]) if rows else
-          "No market data yet. Try: tradebrain data demo")
+    print(table(rows, ["mercado", "fonte", "barras", "símbolos", "selado desde", "ideias testadas", "consultas aos selados"]) if rows else
+          "Ainda não há mercados. Experimenta: tradebrain data demo")
 
 
 def cmd_research(ws, a):
@@ -88,31 +97,32 @@ def cmd_research(ws, a):
 
     def progress(p):
         if p["stage"] == "inventing":
-            print(f"\rgeneration {p['generation']}/{p['generations']}  ideas {p['trials']}  best {p['best']:.2f}  "
-                  f"kinds {p['kinds']}   ", end="", flush=True)
+            print(f"\rgeração {p['generation']}/{p['generations']}  ideias {p['trials']}  melhor {num(p['best'])}  "
+                  f"tipos {p['kinds']}   ", end="", flush=True)
         elif p["stage"] == "luck":
-            print(f"\rmeasuring luck on coin-flip markets  {p['done']:,}/{p['of']:,} ideas   ", end="", flush=True)
+            print(f"\ra medir a sorte em mercados de cara ou coroa  {whole(p['done'])}/{whole(p['of'])} ideias   ", end="", flush=True)
         else:
-            print(f"\nexam: {p['last']}", end="", flush=True)
+            print(f"\nexame: {p['last']}", end="", flush=True)
 
     try:
         brain = ws.brain(a.universe, a.seed)
         brain.research(a.generations, a.batch, (1 if focus else 3) if a.exams is None else a.exams, focus, progress)
     except KeyboardInterrupt:
-        print("\nInterrupted. Everything tested so far is remembered.")
+        print("\nInterrompido. Tudo o que foi testado até agora está guardado.")
         return 130
     print("\n\n" + ws.memory.journal(a.universe, 1)[0]["text"])
 
 
 def cmd_list(ws, a):
     ws.universe(a.universe)
-    rows = [[c["id"][:6], c["status"], f"{c['score']:.2f}", "-" if c["confidence"] is None else f"{c['confidence']:.0%}",
-             f"{c['holdout']['sharpe']:.2f}" if c["holdout"] else "-", c["niche"], c["origin"]]
+    rows = [[c["id"][:6], STATUS[c["status"]], num(c["score"]), "-" if c["confidence"] is None else f"{c['confidence']:.0%}",
+             num(c["holdout"]["sharpe"]) if c["holdout"] else "-", f"{MODES[c['spec']['mode']]}: {' + '.join(FAMILIES[f] for f in families(c['spec']))}",
+             ORIGINS[c["origin"]]]
             for c in ws.memory.strategies(a.universe, a.status)]
-    print(table(rows[:a.limit], ["id", "status", "dev score", "confidence", "holdout sharpe", "kind", "origin"]) if rows else
-          f"Nothing to show. Try: tradebrain research -u {a.universe}")
+    print(table(rows[:a.limit], ["id", "estado", "pontuação", "confiança", "sharpe nos selados", "tipo", "origem"]) if rows else
+          f"Nada para mostrar. Experimenta: tradebrain research -u {a.universe}")
     if len(rows) > a.limit:
-        print(f"... and {len(rows) - a.limit} more; use --limit or --status to see them")
+        print(f"... e mais {len(rows) - a.limit}; usa --limit ou --status para as ver")
 
 
 def cmd_show(ws, a):
@@ -136,38 +146,38 @@ def cmd_exam(ws, a):
 
 def cmd_lessons(ws, a):
     ws.universe(a.universe)
-    print(table([[x["role"], x["label"], x["family"], x["trials"], f"{x['lift']:+.2f}"] for x in ws.memory.lessons(a.universe)],
-                ["role", "block", "family", "trials", "score vs average"]))
-    print("\nLearned from: " + ", ".join(ws.memory.teachers(a.universe)))
+    print(table([[{"entry": "entrada", "exit": "saída"}[x["role"]], x["label"], FAMILIES[x["family"]], x["trials"], signed(x["lift"])] for x in ws.memory.lessons(a.universe)],
+                ["papel", "bloco", "família", "testes", "pontuação face à média"]))
+    print("\nAprendido com: " + ", ".join(ws.memory.teachers(a.universe)))
 
 
 def cmd_journal(ws, a):
     if a.note:
         ws.memory.write_journal(a.note, a.universe and ws.universe(a.universe)["name"], author="you")
     for entry in reversed(ws.memory.journal(a.universe, a.limit)):
-        print(f"[{entry['at']}] {entry['author']}\n{entry['text']}\n")
+        print(f"[{entry['at']}] {'tu' if entry['author'] == 'you' else 'cérebro'}\n{entry['text']}\n")
 
 
 def cmd_paper_start(ws, a):
     pid = ws.open_paper(ws.memory.find(a.id), a.universe, a.capital)
-    print(f"Paper account {pid} opened. It trades from the next new bar; run `tradebrain data update {a.universe}` to bring bars in.")
+    print(f"Conta fictícia {pid} aberta. Negoceia a partir da próxima barra nova; corre `tradebrain data update {a.universe}` para as ir buscar.")
 
 
 def cmd_paper_stop(ws, a):
     ws.stop_paper(a.account)
-    print(f"Paper account {a.account} stopped.")
+    print(f"Conta fictícia {a.account} fechada.")
 
 
 def cmd_paper_status(ws, a):
     report = ws.paper_report()
     if not report:
-        print("No paper accounts. Try: tradebrain paper start <strategy id> -u <universe>")
+        print("Não há contas fictícias. Experimenta: tradebrain paper start <id da estratégia> -u <mercado>")
     for p in report:
-        print(f"#{p['id']} {p['name']} on {p['universe']} since {p['since']}" + (f", stopped {p['stopped']}" if p["stopped"] else ""))
-        print(f"  equity {p['equity']:,.2f} ({pct(p['return'])}, buy and hold {pct(p['market_return'])}) over {p['bars']} bars")
+        print(f"#{p['id']} {p['name']} em {p['universe']} desde {p['since']}" + (f", fechada em {p['stopped']}" if p["stopped"] else ""))
+        print(f"  vale {whole(p['equity'])} ({pct(p['return'])}; comprar e manter, {pct(p['market_return'])}) em {count(p['bars'], 'barra', 'barras')}")
         if p["positions"]:
-            print("  " + table([[x["symbol"], x["as_of"], x["holding"], f"{x['exposure']:+.0%}", x["next_open"]] for x in p["positions"]],
-                               ["symbol", "as of", "holding", "exposure", "at next open"]).replace("\n", "\n  "))
+            print("  " + table([[x["symbol"], x["as_of"], HOLDING[x["holding"]], f"{x['exposure']:+.0%}", NEXT[x["next_open"]]] for x in p["positions"]],
+                               ["símbolo", "data", "posição", "exposição", "na próxima abertura"]).replace("\n", "\n  "))
 
 
 def cmd_autopilot(ws, a):
@@ -178,20 +188,28 @@ def cmd_autopilot(ws, a):
             action = pilot.step()
             steps += 1
             if action.kind == "rest":
-                print(f"{action.why}")
+                print(action.why)
                 if not a.forever:
                     break
                 time.sleep(max(1, action.detail["until"] - time.time()))
                 continue
             done = ws.memory.activity(1)
-            print(f"[{action.kind}{' ' + action.universe if action.universe else ''}] {action.why}\n    {done[0]['outcome'] if done else ''}", flush=True)
+            print(f"[{DOING[action.kind]}{', ' + action.universe if action.universe else ''}] {action.why}\n    {done[0]['outcome'] if done else ''}", flush=True)
     except KeyboardInterrupt:
-        print("\nStopped. Everything so far is remembered.")
+        print("\nParado. Tudo até agora está guardado.")
 
 
 def cmd_ask(ws, a):
     from .assistant import respond
-    print(respond(ws, " ".join(a.words))["text"])
+    reply = respond(ws, " ".join(a.words))
+    print("\n".join([reply["text"], *(f"  [{x['done']}]" for x in reply["links"] if "done" in x)]))
+
+
+def cmd_claude(ws, a):
+    from .claude import switch
+    switch(ws, a.state == "on")
+    print("Agora podes falar à vontade. O que dizes, e o que o Claude consulta aqui para responder, é enviado à Anthropic na tua conta." if a.state == "on" else
+          "Desligado. O que dizes fica neste computador.")
 
 
 def cmd_serve(ws, a):
@@ -201,10 +219,10 @@ def cmd_serve(ws, a):
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="tradebrain", description="Invents trading strategies, tests them honestly, remembers what it learned.")
-    top.add_argument("--home", help="workspace folder (default: $TRADEBRAIN_HOME or ./workspace)")
+    top = argparse.ArgumentParser(prog="tradebrain", description="Inventa estratégias de trading, testa-as com honestidade e guarda o que aprendeu.")
+    top.add_argument("--home", help="pasta de trabalho (por omissão: $TRADEBRAIN_HOME ou ./workspace)")
     top.add_argument("--version", action="version", version=__version__)
-    commands = top.add_subparsers(dest="command", required=True, metavar="command")
+    commands = top.add_subparsers(dest="command", required=True, metavar="comando")
 
     def add(to, name, fn, words):
         p = to.add_parser(name, help=words, description=words)
@@ -212,54 +230,55 @@ def parser() -> argparse.ArgumentParser:
         return p
 
     def market(p, required=True):
-        p.add_argument("-u", "--universe", required=required, help="which market data to work on")
+        p.add_argument("-u", "--universe", required=required, help="em que mercado trabalhar")
 
     def costs(p):
-        p.add_argument("--cost-bps", type=float, help="cost of each fill, commission plus slippage, in hundredths of a percent")
-        p.add_argument("--borrow", type=float, help="yearly cost of being short, e.g. 0.01")
+        p.add_argument("--cost-bps", type=float, help="custo de cada ordem, comissão mais deslize, em centésimos de um por cento")
+        p.add_argument("--borrow", type=float, help="custo anual de estar vendido, por exemplo 0.01")
 
-    d = commands.add_parser("data", help="load market data").add_subparsers(dest="data_command", required=True, metavar="action")
-    p = add(d, "fetch", cmd_data_fetch, "download a universe from Yahoo or Binance")
+    d = commands.add_parser("data", help="carregar mercados").add_subparsers(dest="data_command", required=True, metavar="ação")
+    p = add(d, "fetch", cmd_data_fetch, "descarregar um mercado do Yahoo ou da Binance")
     p.add_argument("name"), p.add_argument("symbols", nargs="+")
     p.add_argument("--source", choices=sorted(data.FETCHERS), default="yahoo")
     p.add_argument("--interval", default="1d"), p.add_argument("--start", default="2005-01-01"), costs(p)
-    p = add(d, "import", cmd_data_import, "build a universe from your own CSV files, one per symbol")
+    p = add(d, "import", cmd_data_import, "criar um mercado com os teus ficheiros CSV, um por símbolo")
     p.add_argument("name"), p.add_argument("files", nargs="+", type=Path), p.add_argument("--interval", default="1d"), costs(p)
-    p = add(d, "demo", cmd_data_demo, "build a made-up universe to try things on")
-    p.add_argument("--kind", choices=["trend", "noise"], default="trend", help="trend hides a real edge; noise has none")
+    p = add(d, "demo", cmd_data_demo, "criar um mercado inventado para experimentar")
+    p.add_argument("--kind", choices=["trend", "noise"], default="trend", help="trend esconde uma vantagem real; noise não tem nenhuma")
     p.add_argument("--name"), p.add_argument("--seed", type=int, default=7)
-    add(d, "update", cmd_data_update, "download new bars").add_argument("name")
-    p = add(d, "append", cmd_data_append, "replace CSV histories with longer versions")
+    add(d, "update", cmd_data_update, "descarregar barras novas").add_argument("name")
+    p = add(d, "append", cmd_data_append, "trocar históricos CSV por versões mais longas")
     p.add_argument("name"), p.add_argument("files", nargs="+", type=Path)
-    add(d, "list", cmd_data_list, "list universes")
+    add(d, "list", cmd_data_list, "listar os mercados")
 
-    p = add(commands, "autopilot", cmd_autopilot, "let it decide what to do, until there is nothing useful left")
-    p.add_argument("--steps", type=int, help="do at most this many things")
-    p.add_argument("--forever", action="store_true", help="when done, wait for new prices and carry on")
-    add(commands, "ask", cmd_ask, "talk to it, e.g. tradebrain ask what have you learned").add_argument("words", nargs="+")
-    p = add(commands, "research", cmd_research, "invent and test new strategies")
+    p = add(commands, "autopilot", cmd_autopilot, "deixá-lo decidir o que fazer, até não haver nada de útil")
+    p.add_argument("--steps", type=int, help="fazer no máximo este número de coisas")
+    p.add_argument("--forever", action="store_true", help="quando acabar, esperar por preços novos e continuar")
+    add(commands, "ask", cmd_ask, "falar com ele, por exemplo: tradebrain ask o que aprendeste").add_argument("words", nargs="+")
+    add(commands, "claude", cmd_claude, "falar à vontade, através do Claude e da tua conta da Anthropic").add_argument("state", choices=["on", "off"])
+    p = add(commands, "research", cmd_research, "inventar e testar estratégias novas")
     market(p), p.add_argument("--generations", type=int, default=20), p.add_argument("--batch", type=int, default=40)
-    p.add_argument("--exams", type=int, help="most holdout looks to spend (default 3, or 1 with --develop)")
-    p.add_argument("--develop", metavar="ID", help="improve this strategy instead of searching widely")
-    p.add_argument("--seed", type=int, help="make the run repeatable")
-    p = add(commands, "list", cmd_list, "list remembered strategies")
+    p.add_argument("--exams", type=int, help="máximo de consultas aos dados selados (por omissão 3, ou 1 com --develop)")
+    p.add_argument("--develop", metavar="ID", help="melhorar esta estratégia em vez de procurar em geral")
+    p.add_argument("--seed", type=int, help="tornar a pesquisa repetível")
+    p = add(commands, "list", cmd_list, "listar as estratégias guardadas")
     market(p), p.add_argument("--status", choices=["validated", "promising", "idea", "failed", "rejected"])
     p.add_argument("--limit", type=int, default=30)
-    p = add(commands, "show", cmd_show, "explain one strategy")
-    p.add_argument("id"), market(p, False), p.add_argument("--json", action="store_true", help="print only its definition")
-    p = add(commands, "add", cmd_add, "remember your own strategy from a JSON file (- for stdin)")
+    p = add(commands, "show", cmd_show, "explicar uma estratégia")
+    p.add_argument("id"), market(p, False), p.add_argument("--json", action="store_true", help="mostrar só a definição")
+    p = add(commands, "add", cmd_add, "guardar uma estratégia tua a partir de um ficheiro JSON (- para stdin)")
     p.add_argument("file"), market(p)
-    p = add(commands, "exam", cmd_exam, "run a strategy's checks; opens the holdout if it earns that")
+    p = add(commands, "exam", cmd_exam, "verificar uma estratégia; abre os dados selados se ela merecer")
     p.add_argument("id"), market(p)
-    market(add(commands, "lessons", cmd_lessons, "which building blocks have helped or hurt"))
-    p = add(commands, "journal", cmd_journal, "read the brain's diary, or add a note")
+    market(add(commands, "lessons", cmd_lessons, "que blocos ajudaram ou prejudicaram"))
+    p = add(commands, "journal", cmd_journal, "ler o diário do cérebro, ou juntar uma nota")
     market(p, False), p.add_argument("--note"), p.add_argument("--limit", type=int, default=10)
-    d = commands.add_parser("paper", help="follow strategies with pretend money").add_subparsers(dest="paper_command", required=True, metavar="action")
-    p = add(d, "start", cmd_paper_start, "open a paper account")
+    d = commands.add_parser("paper", help="seguir estratégias com dinheiro fictício").add_subparsers(dest="paper_command", required=True, metavar="ação")
+    p = add(d, "start", cmd_paper_start, "abrir uma conta fictícia")
     p.add_argument("id"), market(p), p.add_argument("--capital", type=float, default=10000)
-    add(d, "stop", cmd_paper_stop, "stop a paper account").add_argument("account", type=int)
-    add(d, "status", cmd_paper_status, "show accounts, positions and next orders")
-    add(commands, "serve", cmd_serve, "open the web app").add_argument("--port", type=int, default=8765)
+    add(d, "stop", cmd_paper_stop, "fechar uma conta fictícia").add_argument("account", type=int)
+    add(d, "status", cmd_paper_status, "mostrar contas, posições e próximas ordens")
+    add(commands, "serve", cmd_serve, "abrir a aplicação no navegador").add_argument("--port", type=int, default=8765)
     return top
 
 

@@ -53,20 +53,20 @@ class Bars:
     def check(self) -> "Bars":
         n = len(self.ts)
         if n < 2:
-            raise DataError(f"{self.symbol}: needs at least 2 bars, got {n}")
+            raise DataError(f"{self.symbol}: precisa de pelo menos 2 barras, tem {n}")
         if np.any(np.diff(self.ts) <= 0):
-            raise DataError(f"{self.symbol}: timestamps must be unique and increasing")
+            raise DataError(f"{self.symbol}: as datas têm de ser únicas e crescentes")
         prices = np.vstack([self.open, self.high, self.low, self.close])
         if not np.all(np.isfinite(prices)) or np.any(prices <= 0):
-            raise DataError(f"{self.symbol}: prices must be positive numbers")
+            raise DataError(f"{self.symbol}: os preços têm de ser números positivos")
         if not np.all(np.isfinite(self.volume)) or np.any(self.volume < 0):
-            raise DataError(f"{self.symbol}: volume must be zero or more")
+            raise DataError(f"{self.symbol}: o volume tem de ser zero ou mais")
         # Vendors round adjusted prices, so repair hairline violations and refuse real ones.
         top, bottom = np.maximum(self.open, self.close), np.minimum(self.open, self.close)
         wrong = np.flatnonzero((self.high < top * 0.98) | (self.low > bottom * 1.02))
         if len(wrong):
-            raise DataError(f"{self.symbol}: the prices for {iso(self.ts[wrong[0]])} contradict each other "
-                            "(high/low do not contain open/close), so this data cannot be trusted")
+            raise DataError(f"{self.symbol}: os preços de {iso(self.ts[wrong[0]])} contradizem-se "
+                            "(high/low não contêm open/close), por isso estes dados não são de confiança")
         self.high, self.low = np.maximum(self.high, top), np.minimum(self.low, bottom)
         return self
 
@@ -92,7 +92,7 @@ def parse_time(text: str) -> int:
     try:
         when = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
-        raise DataError(f"unreadable date {text!r}; use YYYY-MM-DD or ISO 8601") from None
+        raise DataError(f"data ilegível: {text!r}; usa AAAA-MM-DD ou ISO 8601") from None
     return int((when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp())
 
 
@@ -105,16 +105,16 @@ def read_csv(path: Path, symbol: str | None = None) -> Bars:
         when = next((names[k] for k in ("timestamp", "date", "datetime", "time") if k in names), None)
         missing = [k for k in FIELDS[:4] if k not in names]
         if when is None or missing:
-            raise DataError(f"{path.name}: needs date, open, high, low, close columns; found {list(names)}")
+            raise DataError(f"{path.name}: precisa das colunas date, open, high, low, close; tem {list(names)}")
         rows = []
         for line, row in enumerate(reader, start=2):
             try:
                 rows.append([parse_time(row[when]), *(float(row[names[k]]) for k in FIELDS[:4]),
                              float(row[names["volume"]] or 0) if "volume" in names else 0.0])
             except (TypeError, ValueError) as err:
-                raise DataError(f"{path.name} line {line}: {err}") from None
+                raise DataError(f"{path.name}, linha {line}: {err}") from None
     if not rows:
-        raise DataError(f"{path.name}: no rows")
+        raise DataError(f"{path.name}: não tem linhas")
     rows.sort(key=lambda r: r[0])
     return from_rows(symbol, rows)
 
@@ -161,10 +161,10 @@ def _get_json(url: str):
                 return json.load(reply)
         except urllib.error.HTTPError as err:
             if err.code not in (429, 500, 502, 503, 504) or attempt == 3:
-                raise DataError(f"download refused (HTTP {err.code}): {url}") from None
+                raise DataError(f"transferência recusada (HTTP {err.code}): {url}") from None
         except (OSError, http.client.HTTPException, ValueError) as err:  # no connection, cut off halfway, or not JSON
             if attempt == 3:
-                raise DataError(f"download failed ({err}): {url}") from None
+                raise DataError(f"a transferência falhou ({err}): {url}") from None
         time.sleep(2**attempt)
 
 
@@ -175,7 +175,7 @@ def fetch_yahoo(symbol: str, interval: str, start: int) -> Bars:
     result = body["chart"]["result"][0]
     quote = result["indicators"]["quote"][0]
     if not result.get("timestamp"):
-        raise DataError(f"{symbol}: Yahoo returned no bars")
+        raise DataError(f"{symbol}: o Yahoo não devolveu barras")
     adjusted = result["indicators"].get("adjclose", [{}])[0].get("adjclose") or quote["close"]
     session = result["meta"].get("currentTradingPeriod", {}).get("regular", {})
     offset = result["meta"].get("gmtoffset", 0)
@@ -204,7 +204,7 @@ def fetch_binance(symbol: str, interval: str, start: int) -> Bars:
             break
         cursor = page[-1][0] + 1
     if not rows:
-        raise DataError(f"{symbol}: Binance returned no bars")
+        raise DataError(f"{symbol}: a Binance não devolveu barras")
     return from_rows(symbol, rows)
 
 
@@ -214,12 +214,12 @@ INTERVALS = {"yahoo": ["1d"], "binance": ["1d", "4h", "1h"]}
 
 def fetch(source: str, symbols: list[str], interval: str, start: int) -> list[Bars]:
     if source not in FETCHERS:
-        raise DataError(f"unknown source {source!r}; choose from {', '.join(FETCHERS)}")
+        raise DataError(f"fonte desconhecida: {source!r}; escolhe entre {', '.join(FETCHERS)}")
     if interval not in INTERVALS[source]:
-        raise DataError(f"{source} supports these intervals: {', '.join(INTERVALS[source])}")
+        raise DataError(f"{source} só tem estes intervalos: {', '.join(INTERVALS[source])}")
     for symbol in symbols:
         if not isinstance(symbol, str) or not SYMBOL_RE.fullmatch(symbol):
-            raise DataError(f"unsupported symbol name {symbol!r}")
+            raise DataError(f"nome de símbolo não suportado: {symbol!r}")
     return [FETCHERS[source](s, interval, start) for s in symbols]
 
 

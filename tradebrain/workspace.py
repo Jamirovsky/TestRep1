@@ -47,21 +47,21 @@ class Workspace:
                cost_bps: float | None = None, borrow_annual: float | None = None, costs: dict | None = None) -> dict:
         """Register a universe and seal its holdout. The cut date never moves afterwards."""
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", name):
-            raise DataError("a universe name uses letters, digits, - and _ (40 at most)")
+            raise DataError("o nome de um mercado usa letras sem acentos, algarismos, - e _ (40 no máximo)")
         if self.memory.universe(name):
-            raise DataError(f"universe {name!r} already exists; pick another name so its sealed holdout stays honest")
+            raise DataError(f"o mercado {name!r} já existe; escolhe outro nome, para os dados selados dele continuarem honestos")
         symbols = [b.symbol for b in bars]
         if not bars or len(set(symbols)) != len(symbols):
-            raise DataError("a universe needs at least one symbol, each listed once")
+            raise DataError("um mercado precisa de pelo menos um símbolo, cada um uma só vez")
         for b in bars:
             if not data.SYMBOL_RE.fullmatch(b.symbol):
-                raise DataError(f"unsupported symbol name {b.symbol!r}")
+                raise DataError(f"nome de símbolo não suportado: {b.symbol!r}")
         timeline = np.unique(np.concatenate([b.ts for b in bars]))
         cut = int(timeline[int(len(timeline) * (1 - HOLDOUT_SHARE))])
         short = [b.symbol for b in bars if len(b) < MIN_BARS or np.searchsorted(b.ts, cut) <= WARMUP + 50]
         if short:
-            raise DataError(f"not enough history for {', '.join(short)}: needs {MIN_BARS}+ bars, "
-                            f"over {WARMUP + 50} of them before {iso(cut)}")
+            raise DataError(f"histórico insuficiente para {', '.join(short)}: precisa de {MIN_BARS} barras ou mais, "
+                            f"com mais de {WARMUP + 50} antes de {iso(cut)}")
         for b in bars:
             data.write_csv(b, self.folder(name) / f"{b.symbol}.csv")
         if costs:
@@ -74,14 +74,14 @@ class Workspace:
 
     def fetch(self, name: str, source: str, symbols: list[str], interval: str, start: str, **costs) -> dict:
         if self.memory.universe(name):
-            raise DataError(f"universe {name!r} already exists; use `data update {name}` for new bars")
+            raise DataError(f"o mercado {name!r} já existe; usa `data update {name}` para ir buscar barras novas")
         since = data.parse_time(start)
         return self.create(name, data.fetch(source, symbols, interval, since), source, interval, since, **costs)
 
     def create_synthetic(self, name: str, kind: str, seed: int = 7) -> dict:
         """Made-up markets: "trend" hides a real edge to find, "noise" has none to find."""
         if kind not in ("trend", "noise"):
-            raise DataError("synthetic data is either trend or noise")
+            raise DataError("os dados inventados são trend ou noise")
         bars = [data.synthetic(f"SIM{i + 1}", seed * 100 + i, trending=kind == "trend") for i in range(4)]
         return self.create(name, bars, "synthetic", "1d")
 
@@ -89,7 +89,7 @@ class Workspace:
         """Download new bars. Returns symbol -> bars added."""
         u = self.universe(name)
         if u["source"] not in data.FETCHERS:
-            raise DataError(f"{name!r} was not downloaded, so it cannot be refreshed; use `data append` with new CSV files")
+            raise DataError(f"{name!r} não veio da internet, por isso não se atualiza sozinho; usa `data append` com ficheiros CSV novos")
         if u["source"] == "yahoo":  # dividends and splits rewrite the past, so all of it is fetched again
             return self._extend(u, data.fetch("yahoo", u["symbols"], u["interval"], u["fetch_from"]))
         longer = []
@@ -106,11 +106,11 @@ class Workspace:
         added = {}
         for new in bars:
             if new.symbol not in u["symbols"]:
-                raise DataError(f"{new.symbol} is not part of {u['name']!r}")
+                raise DataError(f"{new.symbol} não faz parte de {u['name']!r}")
             old = data.read_csv(self.folder(u["name"]) / f"{new.symbol}.csv", new.symbol)
             if new.ts[0] > old.ts[0] or new.ts[-1] < old.ts[-1]:
-                raise DataError(f"{new.symbol}: new data covers {iso(new.ts[0])} to {iso(new.ts[-1])}, which loses "
-                                f"history already stored ({iso(old.ts[0])} to {iso(old.ts[-1])})")
+                raise DataError(f"{new.symbol}: os dados novos vão de {iso(new.ts[0])} a {iso(new.ts[-1])}, e perdiam "
+                                f"histórico já guardado ({iso(old.ts[0])} a {iso(old.ts[-1])})")
             added[new.symbol] = int(np.sum(new.ts > old.ts[-1]))
         for new in bars:
             data.write_csv(new, self.folder(u["name"]) / f"{new.symbol}.csv")
@@ -119,8 +119,8 @@ class Workspace:
     def universe(self, name: str) -> dict:
         u = self.memory.universe(name)
         if u is None:
-            have = ", ".join(x["name"] for x in self.memory.universes()) or "none yet"
-            raise KeyError(f"no universe {name!r} (have: {have})")
+            have = ", ".join(x["name"] for x in self.memory.universes()) or "ainda nenhum"
+            raise KeyError(f"não há nenhum mercado {name!r} (há: {have})")
         return u
 
     def lab(self, name: str) -> Lab:
@@ -154,7 +154,7 @@ class Workspace:
         """Everything known about a strategy, with charts. The holdout stays hidden until its exam."""
         card = self.memory.strategy(sid, universe)
         if card is None:
-            raise KeyError(f"strategy {sid!r} has not been tried on {universe!r}")
+            raise KeyError(f"a estratégia {sid!r} não foi testada em {universe!r}")
         lab = self.lab(universe)
         dev = lab.develop(card["spec"])
         card |= {"rules": describe(card["spec"]), "dev": dev.metrics(), "curve": curve(dev), "trades": trade_list(dev),
@@ -170,16 +170,16 @@ class Workspace:
     def open_paper(self, sid: str, universe: str, capital: float) -> int:
         """Start following a strategy with pretend money, from the next bar on. No backdating."""
         if not 0 < capital < 1e12:
-            raise ValueError("capital must be a positive amount")
+            raise ValueError("o capital tem de ser um valor positivo")
         if self.memory.strategy(sid, universe) is None:
-            raise KeyError(f"strategy {sid!r} has not been tried on {universe!r}")
+            raise KeyError(f"a estratégia {sid!r} não foi testada em {universe!r}")
         last = max(int(b.ts[-1]) for b in self.lab(universe).full)
         return self.memory.open_paper(sid, universe, last, capital)
 
     def stop_paper(self, paper_id: int) -> None:
         paper = next((p for p in self.memory.papers() if p["id"] == paper_id), None)
         if paper is None or paper["stop_ts"] is not None:
-            raise KeyError(f"no running paper account {paper_id}")
+            raise KeyError(f"não há nenhuma conta fictícia aberta com o número {paper_id}")
         self.memory.stop_paper(paper_id, max(int(b.ts[-1]) for b in self.lab(paper["universe"]).full))
 
     def paper_report(self) -> list[dict]:

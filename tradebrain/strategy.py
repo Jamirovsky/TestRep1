@@ -1,7 +1,7 @@
 """The strategy language.
 
 A strategy is plain JSON built from a fixed vocabulary of blocks, so the brain can invent
-it, mutate it, store it, compare it, and explain it in English. No code is ever executed.
+it, mutate it, store it, compare it, and explain it in plain words. No code is ever executed.
 
     {"mode": "long",                                      long | short | both
      "entry": [{"block": "donchian", "params": {"n": 50}}],   all must agree
@@ -26,6 +26,7 @@ import numpy as np
 
 from .data import Bars
 from .indicators import ind
+from .words import FAMILIES as FAMILY_WORDS, MODES as MODE_WORDS, short
 
 MODES = ("long", "short", "both")
 STOP_KINDS = ("fixed", "trail")
@@ -52,7 +53,7 @@ class Block:
     label: str
     params: dict[str, list]
     test: Callable[..., np.ndarray]  # (bars, side, **params) -> bool array
-    text: Callable[..., str]  # (side, **params) -> English
+    text: Callable[..., str]  # (side, **params) -> plain words
     directional: bool = True  # has a bullish and a bearish reading
 
 
@@ -92,81 +93,80 @@ def _noise_over(bars: Bars, side: int, days: int, k: float) -> np.ndarray:
 
 
 BLOCKS: dict[str, Block] = {b.key: b for b in [
-    Block("sma_side", "trend", "Price vs moving average", {"n": [10, 20, 50, 100, 150, 200]},
+    Block("sma_side", "trend", "Preço vs média", {"n": [10, 20, 50, 100, 150, 200]},
           lambda b, s, n: _above(b.close, ind(b, "sma", n), s),
-          lambda s, n: f"close is {_word(s, 'above', 'below')} its {n}-bar average"),
-    Block("ema_cross", "trend", "Fast vs slow average", {"fast": [5, 10, 20, 30, 50], "slow": [60, 80, 100, 150, 200]},
+          lambda s, n: f"o fecho está {_word(s, 'acima', 'abaixo')} da média de {n} barras"),
+    Block("ema_cross", "trend", "Cruzamento de médias", {"fast": [5, 10, 20, 30, 50], "slow": [60, 80, 100, 150, 200]},
           lambda b, s, fast, slow: _above(ind(b, "ema", fast), ind(b, "ema", slow), s),
-          lambda s, fast, slow: f"{fast}-bar EMA is {_word(s, 'above', 'below')} the {slow}-bar EMA"),
-    Block("adx", "trend", "Strong directional trend", {"n": [7, 14, 21], "level": [15, 20, 25, 30]},
+          lambda s, fast, slow: f"a EMA {fast} está {_word(s, 'acima', 'abaixo')} da EMA {slow}"),
+    Block("adx", "trend", "Tendência forte (ADX)", {"n": [7, 14, 21], "level": [15, 20, 25, 30]},
           lambda b, s, n, level: (ind(b, "adx", n) > level) & (ind(b, "di", n, s) > ind(b, "di", n, -s)),
-          lambda s, n, level: f"ADX({n}) is over {level} and pointing {_word(s, 'up', 'down')}"),
-    Block("roc", "momentum", "Momentum", {"n": [10, 20, 60, 120, 250], "pct": [0, 2, 5, 10]},
+          lambda s, n, level: f"o ADX({n}) passa de {level} e aponta para {_word(s, 'cima', 'baixo')}"),
+    Block("roc", "momentum", "Momento", {"n": [10, 20, 60, 120, 250], "pct": [0, 2, 5, 10]},
           lambda b, s, n, pct: s * ind(b, "roc", n) > pct / 100,
-          lambda s, n, pct: f"price has {_word(s, 'risen', 'fallen')} more than {pct}% in {n} bars"),
-    Block("macd", "momentum", "MACD histogram", {"fast": [8, 12, 16], "slow": [21, 26, 35], "signal": [5, 9, 13]},
+          lambda s, n, pct: f"o preço {_word(s, 'subiu', 'caiu')} mais de {short(pct)}% em {n} barras"),
+    Block("macd", "momentum", "MACD", {"fast": [8, 12, 16], "slow": [21, 26, 35], "signal": [5, 9, 13]},
           lambda b, s, fast, slow, signal: s * ind(b, "macd_hist", fast, slow, signal) > 0,
-          lambda s, fast, slow, signal: f"MACD({fast},{slow},{signal}) histogram is {_word(s, 'positive', 'negative')}"),
-    Block("donchian", "breakout", "Channel breakout", {"n": [5, 10, 20, 40, 55, 100, 200]},
+          lambda s, fast, slow, signal: f"o histograma do MACD({fast},{slow},{signal}) é {_word(s, 'positivo', 'negativo')}"),
+    Block("donchian", "breakout", "Rutura de canal", {"n": [5, 10, 20, 40, 55, 100, 200]},
           lambda b, s, n: _above(b.close, ind(b, "prior_high" if s > 0 else "prior_low", n), s),
-          lambda s, n: f"close breaks the prior {n}-bar {_word(s, 'high', 'low')}"),
-    Block("band_break", "breakout", "Bollinger breakout", {"n": [10, 20, 50], "k": [1.0, 1.5, 2.0, 2.5]},
+          lambda s, n: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} das {n} barras anteriores"),
+    Block("band_break", "breakout", "Rutura de Bollinger", {"n": [10, 20, 50], "k": [1.0, 1.5, 2.0, 2.5]},
           lambda b, s, n, k: s * ind(b, "zscore", n) > k,
-          lambda s, n, k: f"close is {k:g} std devs {_word(s, 'above', 'below')} its {n}-bar average"),
-    Block("rsi", "reversion", "RSI extreme", {"n": [2, 3, 5, 14], "level": [5, 10, 20, 30, 40, 50]},
+          lambda s, n, k: f"o fecho está {short(k)} desvios {_word(s, 'acima', 'abaixo')} da média de {n}"),
+    Block("rsi", "reversion", "RSI extremo", {"n": [2, 3, 5, 14], "level": [5, 10, 20, 30, 40, 50]},
           lambda b, s, n, level: (ind(b, "rsi", n) < level) if s > 0 else (ind(b, "rsi", n) > 100 - level),
-          lambda s, n, level: f"RSI({n}) is {_word(s, f'under {level:g}', f'over {100 - level:g}')}"),
-    Block("stretch", "reversion", "Stretched from average", {"n": [5, 10, 20, 50], "k": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]},
+          lambda s, n, level: f"o RSI({n}) está {_word(s, f'abaixo de {short(level)}', f'acima de {short(100 - level)}')}"),
+    Block("stretch", "reversion", "Esticado face à média", {"n": [5, 10, 20, 50], "k": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]},
           lambda b, s, n, k: s * ind(b, "zscore", n) < -k,
-          lambda s, n, k: f"close is {f'{k:g} std devs ' if k else ''}{_word(s, 'below', 'above')} its {n}-bar average"),
-    Block("close_location", "reversion", "Close at bar's edge", {"level": [0.1, 0.2, 0.3, 0.4]},
+          lambda s, n, k: f"o fecho está {f'{short(k)} desvios ' if k else ''}{_word(s, 'abaixo', 'acima')} da média de {n}"),
+    Block("close_location", "reversion", "Fecho na ponta da barra", {"level": [0.1, 0.2, 0.3, 0.4]},
           lambda b, s, level: (ind(b, "close_location") < level) if s > 0 else (ind(b, "close_location") > 1 - level),
-          lambda s, level: f"close is in the {_word(s, 'bottom', 'top')} {level:.0%} of the bar's range"),
-    Block("streak", "reversion", "Losing or winning streak", {"n": [2, 3, 4, 5]}, _streak,
-          lambda s, n: f"{n} {_word(s, 'lower', 'higher')} closes in a row"),
-    Block("calm", "volatility", "Calm market", {"pct": [20, 35, 50, 65, 80]},
+          lambda s, level: f"o fecho fica nos {level:.0%} {_word(s, 'inferiores', 'superiores')} da barra"),
+    Block("streak", "reversion", "Série de fechos", {"n": [2, 3, 4, 5]}, _streak,
+          lambda s, n: f"há {n} fechos seguidos a {_word(s, 'descer', 'subir')}"),
+    Block("calm", "volatility", "Mercado calmo", {"pct": [20, 35, 50, 65, 80]},
           lambda b, s, pct: ind(b, "vol_rank", ATR_N, 252) <= pct / 100,
-          lambda s, pct: f"volatility is in the calmest {pct}% of the past 252 bars", directional=False),
-    Block("wild", "volatility", "Volatile market", {"pct": [20, 35, 50, 65, 80]},
+          lambda s, pct: f"a volatilidade está nos {pct}% mais calmos das últimas 252 barras", directional=False),
+    Block("wild", "volatility", "Mercado agitado", {"pct": [20, 35, 50, 65, 80]},
           lambda b, s, pct: ind(b, "vol_rank", ATR_N, 252) >= 1 - pct / 100,
-          lambda s, pct: f"volatility is in the wildest {pct}% of the past 252 bars", directional=False),
-    Block("volume_surge", "volume", "Volume surge", {"n": [10, 20, 50], "x": [1.0, 1.25, 1.5, 2.0, 3.0]},
+          lambda s, pct: f"a volatilidade está nos {pct}% mais agitados das últimas 252 barras", directional=False),
+    Block("volume_surge", "volume", "Volume alto", {"n": [10, 20, 50], "x": [1.0, 1.25, 1.5, 2.0, 3.0]},
           lambda b, s, n, x: ind(b, "volume_ratio", n) > x,
-          lambda s, n, x: f"volume is over {x:g}x its {n}-bar average", directional=False),
+          lambda s, n, x: f"o volume passa de {short(x)} vezes a média de {n} barras", directional=False),
     Block("supertrend", "trend", "Supertrend", {"n": [7, 10, 14, 21], "k": [1.5, 2.0, 3.0, 4.0]},
           lambda b, s, n, k: ind(b, "supertrend", n, k) == s,
-          lambda s, n, k: f"Supertrend({n}, {k:g}) points {_word(s, 'up', 'down')}"),
-    Block("day_break", "breakout", "Break of past days' range", {"days": [1, 2, 3, 5, 10]},
+          lambda s, n, k: f"o Supertrend({n}; {short(k)}) aponta para {_word(s, 'cima', 'baixo')}"),
+    Block("day_break", "breakout", "Rutura de dias anteriores", {"days": [1, 2, 3, 5, 10]},
           lambda b, s, days: _above(b.close, ind(b, "day_extreme", days, s), s),
-          lambda s, days: f"close breaks the {_word(s, 'high', 'low')} of the last {days} finished day(s)"),
-    Block("open_range", "breakout", "Opening range breakout", {"bars": [1, 2, 4, 8, 12]},
+          lambda s, days: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} " + ("do dia anterior" if days == 1 else f"dos {days} dias anteriores")),
+    Block("open_range", "breakout", "Rutura da abertura", {"bars": [1, 2, 4, 8, 12]},
           lambda b, s, bars: _above(b.close, ind(b, "open_range", bars, s), s),
-          lambda s, bars: f"close breaks the {_word(s, 'high', 'low')} of the day's first {bars} bar(s)"),
-    Block("hour_range", "breakout", "Break of an hourly range", {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8]},
+          lambda s, bars: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} " + ("da primeira barra do dia" if bars == 1 else f"das primeiras {bars} barras do dia")),
+    Block("hour_range", "breakout", "Rutura de um intervalo de horas", {"start": list(range(16)), "hours": [2, 3, 4, 5, 6, 8]},
           lambda b, s, start, hours: _above(b.close, ind(b, "hour_range", start, hours, s), s),
-          lambda s, start, hours: f"close breaks the {_word(s, 'high', 'low')} set between {start:02d}:00 and {start + hours:02d}:00, broker time"),
-    Block("noise_area", "breakout", "Beyond the New York noise area", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]},
+          lambda s, start, hours: f"o fecho rompe o {_word(s, 'máximo', 'mínimo')} feito entre as {start:02d}h e as {start + hours:02d}h (hora da corretora)"),
+    Block("noise_area", "breakout", "Fora do ruído de Nova Iorque", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]},
           lambda b, s, days, k: _above(b.close, ind(b, "noise_band", days, k, s), s),
-          lambda s, days, k: f"in the New York session, close is {_word(s, 'above', 'below')} {k:g}x its usual move by that time over {days} sessions"),
-    Block("noise_over", "breakout", "Back in the New York noise area", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]}, _noise_over,
-          lambda s, days, k: f"in the New York session, close is back {_word(s, 'above', 'below')} the session VWAP or the {k:g}x, {days}-session noise band"),
-    Block("stoch", "reversion", "Stochastic extreme", {"n": [5, 8, 14, 21], "level": [10, 20, 30]},
+          lambda s, days, k: f"na sessão de Nova Iorque, o fecho está {_word(s, 'acima', 'abaixo')} de {short(k)} vezes o movimento normal a essa hora (média de {days} sessões)"),
+    Block("noise_over", "breakout", "De volta ao ruído de Nova Iorque", {"days": [5, 10, 14, 20, 25], "k": [0.75, 1.0, 1.25, 1.5]}, _noise_over,
+          lambda s, days, k: f"na sessão de Nova Iorque, o fecho volta para {_word(s, 'cima', 'baixo')} do VWAP da sessão ou da banda de ruído ({short(k)} vezes, {days} sessões)"),
+    Block("stoch", "reversion", "Estocástico extremo", {"n": [5, 8, 14, 21], "level": [10, 20, 30]},
           lambda b, s, n, level: (ind(b, "stoch", n) < level) if s > 0 else (ind(b, "stoch", n) > 100 - level),
-          lambda s, n, level: f"Stochastic({n}) is {_word(s, f'under {level:g}', f'over {100 - level:g}')}"),
-    Block("engulf", "pattern", "Engulfing bar", {"body": [1.0, 1.25, 1.5, 2.0]}, _engulf,
-          lambda s, body: f"a {_word(s, 'rising', 'falling')} bar engulfs the previous one (body at least {body:g}x)"),
-    Block("squeeze", "volatility", "Bands squeezed", {"n": [20, 50], "pct": [10, 20, 35, 50]},
+          lambda s, n, level: f"o Estocástico({n}) está {_word(s, f'abaixo de {short(level)}', f'acima de {short(100 - level)}')}"),
+    Block("engulf", "pattern", "Barra envolvente", {"body": [1.0, 1.25, 1.5, 2.0]}, _engulf,
+          lambda s, body: f"uma barra de {_word(s, 'subida', 'descida')} envolve a anterior (corpo {short(body)} vezes maior)"),
+    Block("squeeze", "volatility", "Bandas apertadas", {"n": [20, 50], "pct": [10, 20, 35, 50]},
           lambda b, s, n, pct: ind(b, "width_rank", n, 100) <= pct / 100,
-          lambda s, n, pct: f"the {n}-bar bands are among the narrowest {pct}% of the past 100 bars", directional=False),
-    Block("session", "session", "Time of day", {"start": list(range(24)), "hours": [1, 2, 3, 4, 6, 8, 10, 12]}, _session,
-          lambda s, start, hours: f"the bar opened between {start:02d}:00 and {(start + hours) % 24:02d}:00, broker time",
-          directional=False),
-    Block("weekday", "session", "Day of the week", {"day": [0, 1, 2, 3, 4]},
+          lambda s, n, pct: f"as bandas de {n} barras estão entre as {pct}% mais estreitas das últimas 100", directional=False),
+    Block("session", "session", "Horário", {"start": list(range(24)), "hours": [1, 2, 3, 4, 6, 8, 10, 12]}, _session,
+          lambda s, start, hours: f"a barra abriu entre as {start:02d}h e as {(start + hours) % 24:02d}h (hora da corretora)", directional=False),
+    Block("weekday", "session", "Dia da semana", {"day": [0, 1, 2, 3, 4]},
           lambda b, s, day: (b.ts // 86400 + 3) % 7 == day,
-          lambda s, day: f"it is {('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday')[day]}", directional=False),
-    Block("vwap", "trend", "Price vs the day's VWAP", {"k": [0.0, 0.5, 1.0, 2.0]},
+          lambda s, day: f"é {('segunda', 'terça', 'quarta', 'quinta', 'sexta')[day]}-feira", directional=False),
+    Block("vwap", "trend", "Preço vs VWAP do dia", {"k": [0.0, 0.5, 1.0, 2.0]},
           lambda b, s, k: s * (b.close - ind(b, "vwap")) > k * ind(b, "atr", ATR_N),
-          lambda s, k: f"close is {f'over {k:g} ATR ' if k else ''}{_word(s, 'above', 'below')} the day's volume-weighted average"),
+          lambda s, k: f"o fecho está {f'mais de {short(k)} ATR ' if k else ''}{_word(s, 'acima', 'abaixo')} do VWAP do dia"),
 ]}
 
 INTRADAY = ("session", "open_range", "hour_range", "noise_area", "noise_over", "vwap")  # blocks that mean nothing on daily bars
@@ -180,49 +180,49 @@ EXIT_BLOCKS = [k for k, b in BLOCKS.items() if b.directional]
 def _number(value, grid: list, what: str):
     """A finite number within the grid's range; whole when the grid is whole."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise SpecError(f"{what} must be a number")
+        raise SpecError(f"{what} tem de ser um número")
     if not min(grid) <= value <= max(grid):
-        raise SpecError(f"{what} must be between {min(grid)} and {max(grid)}, got {value}")
+        raise SpecError(f"{what} tem de estar entre {min(grid)} e {max(grid)}, e não {value}")
     if all(isinstance(g, int) for g in grid):
         if value != int(value):
-            raise SpecError(f"{what} must be a whole number, got {value}")
+            raise SpecError(f"{what} tem de ser um número inteiro, e não {value}")
         return int(value)
     return round(float(value), 4)
 
 
 def _conditions(items, role: str, limit: int, allowed) -> list:
     if not isinstance(items, list):
-        raise SpecError(f"{role} must be a list of conditions")
+        raise SpecError(f"{role} tem de ser uma lista de condições")
     unique = {}
     for item in items:
         if not isinstance(item, dict) or item.get("block") not in allowed:
             name = item.get("block") if isinstance(item, dict) else item
-            raise SpecError(f"unknown {role} block {name!r}; choose from {', '.join(allowed)}")
+            raise SpecError(f"bloco desconhecido em {role}: {name!r}; escolhe entre {', '.join(allowed)}")
         block, given = BLOCKS[item["block"]], item.get("params", {})
         if not isinstance(given, dict) or set(given) != set(block.params):
-            raise SpecError(f"{role} block {block.key!r} needs exactly these parameters: {', '.join(block.params)}")
+            raise SpecError(f"o bloco {block.key!r} em {role} precisa exatamente destes parâmetros: {', '.join(block.params)}")
         params = {k: _number(given[k], grid, f"{block.key}.{k}") for k, grid in block.params.items()}
         clean = {"block": block.key, "params": params}
         unique[json.dumps(clean, sort_keys=True)] = clean
     if len(unique) > limit:
-        raise SpecError(f"{role} allows at most {limit} conditions")
+        raise SpecError(f"{role} aceita no máximo {limit} condições")
     return [unique[k] for k in sorted(unique)]
 
 
 def normalize(spec: dict) -> dict:
     """Validate a definition and return its one canonical form."""
     if not isinstance(spec, dict):
-        raise SpecError("a strategy must be a JSON object")
+        raise SpecError("uma estratégia tem de ser um objeto JSON")
     known = {"mode", "entry", "exit", "stop", "take_atr", "max_hold", "vol_target", *EXTRAS}
     if set(spec) - known:
-        raise SpecError(f"unknown fields: {', '.join(sorted(set(spec) - known))}")
+        raise SpecError(f"campos desconhecidos: {', '.join(sorted(set(spec) - known))}")
     if spec.get("mode") not in MODES:
-        raise SpecError(f"mode must be one of {', '.join(MODES)}")
+        raise SpecError(f"mode tem de ser um destes: {', '.join(MODES)}")
     optional = lambda key, grid: None if spec.get(key) is None else _number(spec[key], grid, key)
     stop = spec.get("stop")
     if stop is not None:
         if not isinstance(stop, dict) or set(stop) != {"kind", "atr"} or stop["kind"] not in STOP_KINDS:
-            raise SpecError('stop must be null or {"kind": "fixed" or "trail", "atr": number}')
+            raise SpecError('stop tem de ser null ou {"kind": "fixed" ou "trail", "atr": número}')
         stop = {"kind": stop["kind"], "atr": _number(stop["atr"], STOP_ATR, "stop.atr")}
     clean = {
         "mode": spec["mode"],
@@ -235,9 +235,9 @@ def normalize(spec: dict) -> dict:
     }
     clean |= {k: optional(k, grid) for k, grid in EXTRAS.items() if spec.get(k) is not None and (k != "breakeven" or stop)}
     if not any(BLOCKS[c["block"]].directional for c in clean["entry"]):
-        raise SpecError("entry needs at least one directional block (volatility and volume only filter)")
+        raise SpecError("a entrada precisa de pelo menos um bloco com direção (volatilidade e volume só filtram)")
     if not clean["exit"] and not clean["max_hold"] and "exit_hour" not in clean:
-        raise SpecError("a strategy needs an exit condition or a max_hold or an exit_hour, or it may never close a trade")
+        raise SpecError("a estratégia precisa de uma condição de saída ou de um limite de tempo ou hora de fecho, senão pode nunca fechar uma operação")
     return clean
 
 
@@ -262,7 +262,7 @@ def design(spec: dict) -> str:
 
 
 def name(spec: dict) -> str:
-    return f"{spec['mode'].capitalize()} {' + '.join(families(spec))} {spec_id(spec)[:4]}"
+    return f"{MODE_WORDS[spec['mode']]} · {' + '.join(FAMILY_WORDS[f] for f in families(spec))} · {spec_id(spec)[:4]}"
 
 
 def complexity(spec: dict) -> int:
@@ -274,29 +274,27 @@ def complexity(spec: dict) -> int:
 
 
 def describe(spec: dict) -> dict[str, str]:
-    """The strategy in English."""
+    """The strategy in plain words."""
     side = -1 if spec["mode"] == "short" else 1
     say = lambda c, s: BLOCKS[c["block"]].text(s, **c["params"])
-    out = {"Enter " + ("short" if side < 0 else "long"): " and ".join(say(c, side) for c in spec["entry"])}
+    out = {"Vende quando" if side < 0 else "Compra quando": " e ".join(say(c, side) for c in spec["entry"])}
     if spec["mode"] == "both":
-        out["Enter short"] = " and ".join(say(c, -1) for c in spec["entry"])
+        out["Vende quando"] = " e ".join(say(c, -1) for c in spec["entry"])
     exits = [say(c, -side) for c in spec["exit"]]
     if spec["max_hold"]:
-        exits.append(f"{spec['max_hold']} bars have passed")
+        exits.append(f"passaram {spec['max_hold']} barras")
     if "exit_hour" in spec:
-        exits.append(f"the clock reaches {spec['exit_hour']:02d}:00, broker time")
-    out["Exit when"] = " or ".join(exits) + (" (mirrored for shorts)" if spec["mode"] == "both" and spec["exit"] else "")
+        exits.append(f"chegam as {spec['exit_hour']:02d}h (hora da corretora)")
+    out["Sai quando"] = " ou ".join(exits) + (" (ao contrário nas vendas)" if spec["mode"] == "both" and spec["exit"] else "")
     if spec["stop"]:
-        kind = "trails the best price by" if spec["stop"]["kind"] == "trail" else "sits"
-        tail = "" if spec["stop"]["kind"] == "trail" else " from entry"
-        out["Stop loss"] = f"{kind} {spec['stop']['atr']:g} ATR{tail}"
+        out["Stop"] = f"{short(spec['stop']['atr'])} ATR " + ("atrás do melhor preço" if spec["stop"]["kind"] == "trail" else "da entrada")
         if "breakeven" in spec:
-            out["Stop loss"] += f", and moves to the entry price after a gain of {spec['breakeven']:g} ATR"
+            out["Stop"] += f", e passa para o preço de entrada depois de ganhar {short(spec['breakeven'])} ATR"
     if spec["take_atr"]:
-        out["Take profit"] = f"{spec['take_atr']:g} ATR from entry"
-    out["Position size"] = (
-        f"scaled down to target {spec['vol_target']:.0%} yearly volatility, never above 100%"
-        if spec["vol_target"] else "100% of the capital given to each symbol")
+        out["Alvo"] = f"{short(spec['take_atr'])} ATR da entrada"
+    out["Tamanho"] = (
+        f"reduzido para visar {spec['vol_target']:.0%} de volatilidade anual, nunca acima de 100%"
+        if spec["vol_target"] else "100% do capital dado a cada símbolo")
     return out
 
 

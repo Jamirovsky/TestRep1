@@ -132,8 +132,8 @@ class Oficina(Workspace):
         linha = self.luck(nome).catch_up(len(specs), on_progress=lambda p: avancar("sorte", p["done"], p["of"])) if antes else None
         for sid in antes:
             spec, nota = m.spec(sid), next(n for n, _, s in feitas if s == sid)
-            provas = lab.dev_gates(spec) + [gate("Beats pure luck", nota > linha.best,
-                                                 f"score {nota:.2f}; the same search on {linha.worlds} coin-flip markets reached {linha.best:.2f}")]
+            provas = lab.dev_gates(spec) + [gate("Bate a sorte pura", nota > linha.best,
+                                                 f"pontuação {pt.num(nota)}; a mesma procura em {linha.worlds} mercados de cara ou coroa chegou a {pt.num(linha.best)}")]
             m.regrade(sid, nome, provas, *lab.holdout_exam(spec))
         return {"ideias": len(specs), "melhor": m.best(nome), "sorte": linha.best if linha else None, "intervalo": u["interval"],
                 "exames": [(sid, estado, m.strategy(sid, nome)) for sid, estado in antes.items()]}

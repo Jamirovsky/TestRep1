@@ -155,13 +155,13 @@ def test_sealed_date_and_history_are_protected(tmp_path):
     before = ws.lab("u").dev_score(CLASSICS[2])
     assert ws.append("u", [whole]) == {"S": 100}
     assert ws.universe("u")["holdout_start"] == cut and ws.lab("u").dev_score(CLASSICS[2]) == before
-    with pytest.raises(DataError, match="loses history"):
+    with pytest.raises(DataError, match="perdiam histórico"):
         ws.append("u", [whole.head(800)])
-    with pytest.raises(DataError, match="already exists"):
+    with pytest.raises(DataError, match="já existe"):
         ws.create("u", [whole], "csv", "1d")
-    with pytest.raises(DataError, match="not enough history"):
+    with pytest.raises(DataError, match="histórico insuficiente"):
         ws.create("tiny", [whole.head(300)], "csv", "1d")
-    with pytest.raises(DataError, match="name"):
+    with pytest.raises(DataError, match="nome"):
         ws.create("../evil", [whole], "csv", "1d")
     ws.memory.close()
 

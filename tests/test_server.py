@@ -66,7 +66,7 @@ def test_full_session(call):
 def test_only_one_run_at_a_time_and_it_can_be_stopped(call):
     big = {"universe": "sim", "generations": 500, "batch": 50}
     assert call("POST", "/api/research", big)[0] == 200
-    assert "already working" in call("POST", "/api/research", big)[1]["error"]
+    assert "Já estou a trabalhar" in call("POST", "/api/research", big)[1]["error"]
     call("POST", "/api/research/stop", {})
     assert finished(call)["stage"] == "stopped"
 
@@ -111,7 +111,7 @@ def test_autopilot_through_the_page(call, monkeypatch):
     for bad in ({"on": "yes"}, {"real_money": True}):
         assert call("POST", "/api/autopilot", bad)[0] == 400
 
-    assert "Autopilot is on" in call("POST", "/api/say", {"text": "start"})[1]["text"]
+    assert "Piloto automático ligado" in call("POST", "/api/say", {"text": "start"})[1]["text"]
     deadline = time.time() + 60
     while call("GET", "/api/home")[1]["now"].get("stage") != "rest" and time.time() < deadline:
         time.sleep(0.1)
@@ -126,6 +126,21 @@ def test_autopilot_through_the_page(call, monkeypatch):
     time.sleep(0.5)
     assert call("GET", "/api/home")[1]["now"]["stage"] == "off"
     assert call("POST", "/api/say", {"text": ""})[0] == 400
+
+
+def test_the_page_hears_of_news(call, market, monkeypatch):
+    start = call("GET", "/api/messages?after=0")[1]
+    assert start == {"last": 0, "said": [], "claude": False} and call("GET", "/api/messages")[0] == 400
+    call("POST", "/api/say", {"text": "help"})
+    heard = call("GET", "/api/messages?after=0")[1]
+    assert [m["who"] for m in heard["said"]] == ["brain"] and heard["last"] == 2
+
+    monkeypatch.setattr("tradebrain.autopilot.Autopilot.step", lambda self: 1 / 0)
+    news = lambda: call("GET", "/api/messages?after=2")[1]["said"]
+    for on in (True, False, True, False, True):
+        call("POST", "/api/autopilot", {"on": on})
+        time.sleep(0.2)
+    assert [m["who"] for m in news()] == ["news"] and "division by zero" in news()[0]["text"]  # told once, not every time
 
 
 def test_the_worker_outlives_a_locked_memory(tmp_path, monkeypatch):

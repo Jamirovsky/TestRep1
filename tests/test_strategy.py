@@ -25,20 +25,20 @@ def test_same_idea_same_identity():
 
 
 @pytest.mark.parametrize("bad, complaint", [
-    ("text", "JSON object"),
+    ("text", "objeto JSON"),
     (change(mode="sideways"), "mode"),
-    (change(entry=[]), "directional"),
-    (change(entry=[{"block": "calm", "params": {"pct": 50}}]), "directional"),
-    (change(entry=[{"block": "__import__", "params": {}}]), "unknown entry block"),
-    (change(entry=[{"block": "sma_side", "params": {"n": 5000}}]), "between"),
-    (change(entry=[{"block": "sma_side", "params": {"n": 20.5}}]), "whole number"),
-    (change(entry=[{"block": "sma_side", "params": {"n": True}}]), "must be a number"),
-    (change(entry=[{"block": "sma_side", "params": {"n": float("nan")}}]), "must be a number"),
-    (change(entry=[{"block": "sma_side", "params": {}}]), "exactly these parameters"),
-    (change(exit=[{"block": "calm", "params": {"pct": 50}}]), "unknown exit block"),
-    (change(exit=[], max_hold=None), "never close"),
+    (change(entry=[]), "com direção"),
+    (change(entry=[{"block": "calm", "params": {"pct": 50}}]), "com direção"),
+    (change(entry=[{"block": "__import__", "params": {}}]), "desconhecido em entry"),
+    (change(entry=[{"block": "sma_side", "params": {"n": 5000}}]), "entre"),
+    (change(entry=[{"block": "sma_side", "params": {"n": 20.5}}]), "número inteiro"),
+    (change(entry=[{"block": "sma_side", "params": {"n": True}}]), "tem de ser um número"),
+    (change(entry=[{"block": "sma_side", "params": {"n": float("nan")}}]), "tem de ser um número"),
+    (change(entry=[{"block": "sma_side", "params": {}}]), "exatamente destes parâmetros"),
+    (change(exit=[{"block": "calm", "params": {"pct": 50}}]), "desconhecido em exit"),
+    (change(exit=[], max_hold=None), "nunca fechar"),
     (change(stop={"kind": "magic", "atr": 2}), "stop"),
-    (change(leverage=10), "unknown fields"),
+    (change(leverage=10), "campos desconhecidos"),
 ])
 def test_bad_definitions_are_explained(bad, complaint):
     with pytest.raises(SpecError, match=complaint):
@@ -54,8 +54,8 @@ def test_every_block_can_explain_itself():
 
 def test_description_reads_exits_in_the_opposite_direction():
     words = describe(normalize(GOOD))
-    assert "RSI(2) is under 10" in words["Enter long"] and "above its 200-bar average" in words["Enter long"]
-    assert words["Exit when"] == "RSI(2) is over 60 or 20 bars have passed"
+    assert "o RSI(2) está abaixo de 10" in words["Compra quando"] and "acima da média de 200 barras" in words["Compra quando"]
+    assert words["Sai quando"] == "o RSI(2) está acima de 60 ou passaram 20 barras"
 
 
 def test_neighbours_are_one_step_away():
@@ -76,7 +76,7 @@ def test_optional_fields_leave_older_strategies_alone():
     assert spec_id(normalize(change(exit_hour=None, breakeven=None))) == spec_id(plain) and "exit_hour" not in plain
     assert "breakeven" not in normalize(change(stop=None, breakeven=1.0))  # there is no stop to move
     clocked = normalize(change(exit=[], max_hold=None, exit_hour=21))
-    assert clocked["exit_hour"] == 21 and "21:00" in describe(clocked)["Exit when"]
+    assert clocked["exit_hour"] == 21 and "21h" in describe(clocked)["Sai quando"]
 
 
 def test_noise_area_uses_only_past_sessions():

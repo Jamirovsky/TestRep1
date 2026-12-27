@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from tradebrain.evaluate import knobs, look_up
-from tradebrain.strategy import MAX_HOLD, normalize, spec_id
+from tradebrain.strategy import BLOCKS, MAX_HOLD, normalize, spec_id
 
 from . import pt
 
@@ -550,7 +550,6 @@ def _condicao(spec: dict, role: str, juntar: str, vazio: str) -> str:
 
 
 def _parametros(c: dict) -> list[str]:
-    from tradebrain.strategy import BLOCKS
     return list(BLOCKS[c["block"]].params)  # a ordem dos argumentos das funções B_*
 
 
@@ -576,7 +575,7 @@ def gerar(spec: dict, simbolo: str, intervalo: str, por_ano: float, estado: str 
         for k, c in enumerate(spec[role]):
             for p in _parametros(c):
                 v = c["params"][p]
-                entradas.append(f"input {'int' if isinstance(v, int) else 'double'} {_entrada(role, k, p)}={_num(v)}; // {pt.BLOCOS[c['block']][0]}: {p}")
+                entradas.append(f"input {'int' if isinstance(v, int) else 'double'} {_entrada(role, k, p)}={_num(v)}; // {BLOCKS[c['block']].label}: {p}")
     stop = spec["stop"]
     entradas += ['input group "Gestão da posição"', f"input double StopATR={_num(float(stop['atr'] if stop else 0))}; // Stop em ATR (0 = sem stop)",
                  f"input bool StopMovel={'true' if stop and stop['kind'] == 'trail' else 'false'}; // O stop segue o melhor preço",

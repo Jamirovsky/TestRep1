@@ -262,7 +262,7 @@ def test_catalogo_aguenta_entradas_estragadas(of):
 
 
 def test_tudo_tem_nome_em_portugues():
-    assert set(pt.BLOCOS) == set(BLOCKS) and {b.family for b in BLOCKS.values()} == set(pt.FAMILIAS)
+    assert {b.family for b in BLOCKS.values()} == set(pt.FAMILIAS)
     for spec in CLASSICS:
         assert all(x["texto"] for x in pt.descrever(spec)) and pt.nome(spec)
 
