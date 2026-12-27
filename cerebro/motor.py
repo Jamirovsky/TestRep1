@@ -22,6 +22,7 @@ from tradebrain.luck import WORN_OUT
 from tradebrain.strategy import spec_id
 
 from . import mql5, mt5, pt
+from .carteira import Carteira
 from .oficina import PASSOU, Oficina
 from .otimizar import otimizar
 from .palco import Palco
@@ -34,6 +35,7 @@ CONFERIR = {"1d": 6 * 3600, "4h": 3600, "1h": 1800, "30m": 1200, "15m": 900}
 TENTAR_DE_NOVO = 3 * 3600
 CAPITAL_FICTICIO = 10_000
 PROVADA = 0.95
+CONFERIR_ACOES = 6 * 3600
 PERMITIDO = {"atualizar": True, "novos_mercados": True, "seguir": True}
 
 GRUPOS = {"forex": (["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF"], "pares de moedas principais"),
@@ -117,6 +119,8 @@ class Motor:
             for u in us:
                 if u["source"] == "mt5" and self._hora(u) <= self.relogio():
                     return Acao("atualizar", "Podem ter fechado barras novas desde a última vez que olhei.", u["name"])
+            if Carteira(self.of.home).existe() and self.m.setting("checked:carteira", 0) + CONFERIR_ACOES <= self.relogio():
+                return Acao("acoes", "A conta fictícia das ações do Nasdaq 100 precisa das barras diárias novas.")
         return None
 
     def _hora(self, u) -> float:
@@ -211,6 +215,15 @@ class Motor:
         except DataError as erro:
             return f"Não consegui atualizar, tento mais tarde: {erro}"
         return f"{n} {'barra nova' if n == 1 else 'barras novas'}." if n else None
+
+    def _faz_acoes(self, a) -> str | None:
+        self.m.set("checked:carteira", self.relogio())
+        try:
+            r = Carteira(self.of.home).atualizar()
+        except DataError as erro:
+            return f"Não consegui atualizar as ações, tento mais tarde: {erro}"
+        falhas = f" Sem preços: {', '.join(sorted(r['erros']))}." if r["erros"] else ""
+        return f"{r['novas']} barras diárias novas de ações.{falhas}" if r["novas"] or falhas else None
 
     def _faz_rever(self, a) -> str:
         p = next(p for p in self.of.paper_report() if p["id"] == a.detalhe["conta"])

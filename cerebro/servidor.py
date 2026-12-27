@@ -15,6 +15,7 @@ from tradebrain.server import App, Handler, Worker, text
 from tradebrain.strategy import EXTRAS, MAX_ENTRY, MAX_EXIT, MAX_HOLD, MODES, STOP_ATR, STOP_KINDS, TAKE_ATR, VOL_TARGET, spec_id
 
 from . import mql5, mt5, pt
+from .carteira import Carteira
 from .motor import GRUPOS, PERMITIDO, Motor, estudo, nome_mercado
 from .oficina import TIMEFRAMES, Oficina, mercado_inventado
 from .palco import Palco
@@ -216,6 +217,11 @@ def contas(of, job, q, corpo):
     return [p | {"nome": pt.nome(of.memory.spec(p["strategy_id"]))} for p in of.paper_report()]
 
 
+def carteira(of, job, q, corpo):
+    c = Carteira(of.home)
+    return c.relatorio() if c.existe() else None
+
+
 def parar_conta(of, job, q, corpo, n):
     of.stop_paper(int(n))
     return {"ok": True}
@@ -265,6 +271,7 @@ ROTAS = [(metodo, re.compile(padrao), fn) for metodo, padrao, fn in [
     ("POST", r"/api/sugerir", sugerir),
     ("GET", r"/api/catalogo", ver_catalogo),
     ("GET", r"/api/contas", contas),
+    ("GET", r"/api/carteira", carteira),
     ("POST", r"/api/contas/(\d{1,9})/parar", parar_conta),
     ("GET", r"/api/mt5", ver_mt5),
     ("POST", r"/api/mt5", definir_mt5),

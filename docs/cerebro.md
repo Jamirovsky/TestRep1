@@ -43,6 +43,10 @@ cerebro catalogo estrategias.json
 
 O formato está em [catalogo.md](catalogo.md). As fichas com `spec` são testadas pelo cérebro logo depois das clássicas. Algumas fichas sem `spec` estão traduzidas em `cerebro/traducoes.py`, com o que muda em cada uma.
 
+## Conta fictícia de ações
+
+`cerebro carteira --abrir DATAS` começa agora uma conta fictícia que compra quedas nas ações do Nasdaq 100, com os preços diários em `data/acoes-D1`. `DATAS` é um JSON com os períodos em que cada ação esteve no índice. A conta partilha o capital: 8% por compra e 12 posições no máximo. O motor junta as barras novas a cada 6 horas, a página Contas fictícias mostra tudo, e só se avalia ao fim de 50 operações fechadas. Não envia ordens.
+
 ## Confirmar com ticks reais
 
 `cerebro ticks MERCADO ESTRATÉGIA` refaz as operações com o bid e o ask de cada tick, lidos do MT5 que já estiver aberto. Não usa o testador, por isso não fecha nada nem pára robôs. Confirma os preços de entrada, de stop e de alvo do backtest, e não o código do EA: para isso continua a ser preciso o testador, num terminal à parte. Os ticks ficam guardados na pasta desse MT5, e por isso só recua 6 meses se não disseres outra coisa (`--meses`). Sem exame feito, só usa os dados de desenvolvimento.
@@ -79,6 +83,7 @@ O EA recusa contas reais enquanto não mudares `PermitirContaReal`.
 | `cerebro/oficina.py` | mercados, fichas, gráficos, matriz de pares e timeframes |
 | `cerebro/otimizar.py` | grelha, walk-forward e Monte Carlo |
 | `cerebro/leitor.py` | lê do teu terminal num processo que o Windows impede de abrir programas |
+| `cerebro/carteira.py` | a conta fictícia de um grupo de ações |
 | `cerebro/ticks.py` | refaz as operações com ticks reais |
 | `cerebro/mt5.py` | dados, custos e testador do MT5 |
 | `cerebro/mql5.py` | gera o EA |

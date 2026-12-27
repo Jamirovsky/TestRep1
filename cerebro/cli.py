@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ from tradebrain.data import DataError, iso
 from tradebrain.evaluate import WARMUP
 
 from . import mt5
+from .carteira import Carteira
 from .motor import Motor
 from .oficina import Oficina, mercado_inventado
 from .palco import Palco
@@ -93,6 +95,14 @@ def cmd_reavaliar(a):
             print(f"    {sid[:4]}: {antes} -> {c['status']}, confiança {c['confidence']:.0%}")
 
 
+def cmd_carteira(a):
+    c = Carteira(Oficina(a.pasta).home)
+    if a.membros:
+        c.abrir(json.loads(a.membros.read_text(encoding="utf-8")))
+    r = c.relatorio()
+    print(f"{r['nome']}, desde {r['desde']}: {r['resultado']:+.2%}, {len(r['fechadas'])} operações fechadas, {len(r['abertas'])} abertas e {len(r['ordens'])} ordens para a próxima sessão")
+
+
 def cmd_ticks(a):
     from .ticks import comparar, do_mt5
     of = Oficina(a.pasta)
@@ -131,6 +141,8 @@ def main(argv=None) -> int:
     junta(sub, "correr", cmd_correr, "corre o motor sem interface").add_argument("--passos", type=int)
     junta(sub, "catalogo", cmd_catalogo, "traz a base de estratégias (JSON)").add_argument("ficheiro", type=Path)
     junta(sub, "reavaliar", cmd_reavaliar, "mede outra vez os custos de um mercado e volta a pontuar tudo o que lá se testou").add_argument("mercados", nargs="+")
+    p = junta(sub, "carteira", cmd_carteira, "mostra a conta fictícia das ações do Nasdaq 100, ou abre-a")
+    p.add_argument("--abrir", dest="membros", type=Path, metavar="DATAS", help="começa a conta agora, com este JSON de ação para [[entrada, saída], ...] no índice, em segundos")
     p = junta(sub, "ticks", cmd_ticks, "refaz as operações de uma estratégia com os ticks reais do MT5 aberto, só a ler")
     p.add_argument("mercado")
     p.add_argument("estrategia")

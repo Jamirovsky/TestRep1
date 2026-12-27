@@ -53,7 +53,7 @@ def acabar(pedir, segundos=30):
 def test_a_pagina_so_chama_rotas_que_existem(pedir):
     pagina = pedir("GET", "/")
     assert "<!doctype html>" in pagina and "https://" not in re.sub(r'http://www\.w3\.org/\S+|https:\\/\\/', "", pagina)
-    for caminho in ("resumo", "mercados", "vocabulario", "estrategias", "catalogo", "contas", "mt5", "vivo?desde=0"):
+    for caminho in ("resumo", "mercados", "vocabulario", "estrategias", "catalogo", "contas", "carteira", "mt5", "vivo?desde=0"):
         pedir("GET", f"/api/{caminho}")
 
 

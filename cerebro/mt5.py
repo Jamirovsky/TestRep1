@@ -208,6 +208,33 @@ def buscar(simbolo: str, intervalo: str, desde: int) -> Bars:
     return Bars(simbolo, *(getattr(b, c)[min(k, len(b) - 2):] for c in ("ts", *data.FIELDS)))
 
 
+def barras_novas(ultimas: dict[str, int], intervalo: str) -> tuple[dict[str, Bars], dict[str, str]]:
+    """As barras fechadas depois da última que já se tem, de muitos símbolos, com calma. Devolve também o que falhou."""
+    novas, erros, passo = {}, {}, {"1d": 86400}[intervalo]
+    with ligado() as mt5:
+        for simbolo, ultima in ultimas.items():
+            info = mt5.symbol_info(simbolo)
+            if info is None:
+                if mt5.terminal_info() is None:
+                    raise DataError("a ligação ao MT5 caiu a meio; o terminal foi fechado?")
+                erros[simbolo] = "a corretora já não o tem"
+                continue
+            try:
+                quantas = min(max(int((time.time() - ultima) // passo) + 2, 5), BARRAS[intervalo])
+                r = _barras(mt5, simbolo, intervalo, quantas)
+                r = r[r["time"] > ultima]
+                if len(r):
+                    b = para_barras(simbolo, r) if len(r) > 1 else Bars(simbolo, r["time"].astype(np.int64), *(r[k].astype(float) for k in ("open", "high", "low", "close", "tick_volume")))
+                    novas[simbolo] = b
+            except DataError as erro:
+                erros[simbolo] = str(erro)
+            finally:
+                if not info.visible:
+                    mt5.symbol_select(simbolo, False)  # deixa a Observação do Mercado como estava
+            time.sleep(PAUSA)
+    return novas, erros
+
+
 def _spread_dos_ticks(mt5, simbolo: str, r) -> list[float | None]:
     """O spread em pontos no começo de cada quarto de hora do dia: a mediana dos últimos 10 dias úteis.
 
