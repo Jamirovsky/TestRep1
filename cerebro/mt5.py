@@ -30,6 +30,7 @@ from .mql5 import PERIODOS, ficheiro, gerar
 
 MARCA = "cerebro.txt"
 BARRAS = {"15m": 80_000, "30m": 60_000, "1h": 40_000, "4h": 20_000, "1d": 6_000}
+PASSO = {"15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}
 EXECUTAVEIS = ("terminal64.exe", "metatester64.exe", "MetaEditor64.exe")
 DERRAPAGEM = 0.1  # parte do spread somada a cada execução
 SWAP_DESCONHECIDO = 0.03
@@ -181,10 +182,14 @@ def _barras(mt5, simbolo: str, intervalo: str, quantas: int):
     info = mt5.symbol_info(simbolo)
     if info is None or not (info.visible or mt5.symbol_select(simbolo, True)):
         raise DataError(f"a corretora não tem {simbolo}" if mt5.terminal_info() else "a ligação ao MT5 caiu a meio; o terminal foi fechado?")
-    for tentativa in range(6):  # a primeira leitura pode só mandar descarregar o histórico
-        r = mt5.copy_rates_from_pos(simbolo, _periodo(mt5, intervalo), 1, quantas)  # 1: salta a barra por fechar
-        if r is not None and len(r) > 1 and (len(r) >= quantas or tentativa >= 2):
-            return r
+    for tentativa in range(6):  # a primeira leitura pode dar só o que o terminal já tinha e mandar descarregar o resto
+        ultimo_preco = mt5.symbol_info(simbolo).time
+        r = mt5.copy_rates_from_pos(simbolo, _periodo(mt5, intervalo), 0, quantas + 1)
+        if r is not None and len(r) > 1:
+            em_dia = ultimo_preco and r["time"][-1] + PASSO[intervalo] > ultimo_preco  # a barra por fechar tem de conter o último preço
+            r = r[:-1]
+            if em_dia and len(r) > 1 and (len(r) >= quantas or tentativa >= 2):
+                return r
         time.sleep(1 + tentativa)
     if r is None or len(r) < 2:
         raise DataError(f"{simbolo}: o MT5 não devolveu barras de {PERIODOS[intervalo]}")
@@ -210,7 +215,7 @@ def buscar(simbolo: str, intervalo: str, desde: int) -> Bars:
 
 def barras_novas(ultimas: dict[str, int], intervalo: str) -> tuple[dict[str, Bars], dict[str, str]]:
     """As barras fechadas depois da última que já se tem, de muitos símbolos, com calma. Devolve também o que falhou."""
-    novas, erros, passo = {}, {}, {"1d": 86400}[intervalo]
+    novas, erros, passo = {}, {}, PASSO[intervalo]
     with ligado() as mt5:
         for simbolo, ultima in ultimas.items():
             info = mt5.symbol_info(simbolo)
@@ -260,9 +265,12 @@ def _spread_dos_ticks(mt5, simbolo: str, r) -> list[float | None]:
 
 def custos(info, r, comissao_bps: float = 0.0, spread_dia: list[float | None] = ()) -> dict:
     """O que esta corretora cobra: spread a cada hora, derrapagem e comissão por execução, e swap por ano."""
-    preco, ponto = float(np.median(r["close"][-2000:])), info.point
+    # O spread de agora compara-se com o preço de agora: em barras diárias, 2 000 barras são 8 anos.
+    recente = lambda dias: r[r["time"] > r["time"][-1] - dias * 86400]
+    mes, ano = recente(30), recente(365)
+    preco, ponto = float(np.median(mes["close"])), info.point
     # A barra guarda o spread mais baixo que teve, muitas vezes 0. Conta o maior entre as barras e os ticks, e nunca menos de 1 ponto.
-    vistos, medidos = float(np.median(r["spread"][-5000:])), [x for x in spread_dia if x is not None]
+    vistos, medidos = float(np.median(ano["spread"] / ano["close"])) * preco, [x for x in spread_dia if x is not None]
     spread_ticks = float(np.median(medidos)) if medidos else None
     if spread_ticks is None and vistos == 0:
         vistos = float(info.spread)
