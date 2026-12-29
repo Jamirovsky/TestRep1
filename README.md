@@ -162,28 +162,51 @@ validava 26 estratégias e acertava nos doze mercados; esta valida 23, em nove.
 
 Tudo isto foi medido antes de entrarem os blocos de padrões e de horário. Repetido com os 31 blocos de hoje: em
 12 mercados de ruído, nada validado nem promissor; em 6 de tendência, 9 validadas, em 4 deles; em 9 de troca de
-líder, 11 validadas, em 6 deles. Os mercados reais, a seguir, não foram repetidos.
+líder, 11 validadas, em 6 deles.
 
-Depois nos seis mercados reais a que o piloto automático recorre sozinho. A começar do zero, demorou cerca de
-28 minutos numa máquina de 4 núcleos, e depois descansou:
+Depois nos seis mercados reais a que o piloto automático recorre sozinho, já com os 31 blocos (23 fazem sentido em
+barras diárias). A começar do zero, demorou cerca de 45 minutos numa máquina de 4 núcleos ocupada também com
+outras medições, e depois descansou:
 
 | Mercado, barras diárias | Ideias | Melhor pontuação | Sorte pura | Consultas aos selados |
 |---|---|---|---|---|
-| Ações, obrigações e ouro dos EUA | 3895 | 0,81 | 0,90 | 0 |
-| Setores de ações dos EUA | 4200 | 0,74 | 0,86 | 0 |
-| Grandes criptomoedas | 2312 | 1,39 | 1,47 | 0 |
-| Fundos de ações por país | 3400 | 0,72 | 0,81 | 0 |
-| Fundos de moedas | 3489 | 0,63 | 0,77 | 0 |
-| Fundos de matérias-primas | 3441 | 0,83 | 1,05 | 0 |
+| Ações, obrigações e ouro dos EUA | 3895 | 0,69 | 0,85 | 0 |
+| Setores de ações dos EUA | 4462 | 0,80 | 0,79 | 2 |
+| Grandes criptomoedas | 2312 | 1,30 | 1,51 | 0 |
+| Fundos de ações por país | 4462 | 0,73 | 0,78 | 0 |
+| Fundos de moedas | 3489 | 0,54 | 1,05 | 0 |
+| Fundos de matérias-primas | 3441 | 0,64 | 1,01 | 0 |
 
-Em nenhum deles a melhor ideia foi melhor do que a sorte, por isso os dados selados ficaram fechados. Comparar
-símbolos não trouxe nada nestes mercados.
+Nada foi validado. Nos setores dos EUA, duas ideias bateram a sorte à tangente e foram a exame, ambas a comprar
+só depois das quartas-feiras. Uma falhou. A outra ficou promissora, com 67% de confiança: em dados nunca vistos
+rendeu 2% ao ano, contra 15% de comprar e manter. É para seguir com dinheiro fictício, não para confiar.
 
-No mesmo dia, a versão sem esses blocos abriu os dados selados quatro vezes. Em cripto, duas ideias falharam e
-uma ficou promissora. Nos setores dos EUA validou uma estratégia: comprar um setor em subida
-no dia em que fecha perto do mínimo, e sair em três dias. Em dados nunca vistos rendeu 3% ao ano, contra 15% de
-comprar e manter, com quedas muito menores. Bateu a sorte à tangente, 0,79 contra 0,77, e com a sorte medida na
-procura mais larga, 0,86, não teria chegado a exame. É para seguir com dinheiro fictício, não para confiar.
+**Uma só corrida diz pouco.** A mesma procura, nos mesmos preços, acaba em ideias diferentes. Por isso houve quatro
+procuras com os blocos de hoje e quatro com os 17 de antes. As repetições não abriram os dados selados:
+
+| Melhor pontuação em 4 procuras (média) | 17 blocos | 31 blocos | Bateram a sorte, 17 | Bateram a sorte, 31 |
+|---|---|---|---|---|
+| Ações, obrigações e ouro dos EUA | 0,70 a 0,97 (0,82) | 0,69 a 1,03 (0,86) | 1 de 4 | 2 de 4 |
+| Setores de ações dos EUA | 0,61 a 0,76 (0,70) | 0,79 a 0,93 (0,84) | 0 de 4 | 4 de 4 |
+| Grandes criptomoedas | 1,33 a 1,43 (1,39) | 1,08 a 1,53 (1,31) | 0 de 4 | 1 de 4 |
+| Fundos de ações por país | 0,70 a 0,77 (0,73) | 0,73 a 0,92 (0,85) | 0 de 4 | 3 de 4 |
+| Fundos de moedas | 0,50 a 0,70 (0,60) | 0,48 a 0,87 (0,63) | 0 de 4 | 0 de 4 |
+| Fundos de matérias-primas | 0,63 a 0,83 (0,72) | 0,64 a 0,94 (0,82) | 0 de 4 | 0 de 4 |
+
+As pontuações subiram nos fundos de ações por setor e por país. Não dá para dizer que foi por causa dos blocos
+novos: nos setores, a melhor ideia de três das quatro procuras só usa blocos que já existiam. Em moedas e
+matérias-primas continua a não haver nada. E são pontuações nos dados de desenvolvimento, onde é fácil parecer
+bom: não provam que alguma ideia ganhe dinheiro.
+
+Passar a barra da sorte também depende, em parte, do acaso da procura. Começar do zero várias vezes até uma ideia
+passar seria enganares-te a ti próprio.
+
+A versão sem os blocos de comparação, no mesmo dia, abriu os dados selados quatro vezes. Em cripto, duas ideias
+falharam e uma ficou promissora. Nos setores dos EUA validou uma: comprar um setor em subida no dia em que fecha
+perto do mínimo, e sair em três dias. Em dados nunca vistos rendeu 3% ao ano, contra 15% de comprar e manter, com
+quedas muito menores. Bateu a sorte à tangente, 0,79 contra 0,77. Em três das quatro procuras com os 31 blocos, a
+melhor ideia nos setores é parente dessa: comprar o que é forte há seis meses ou um ano e ficou para trás nas
+últimas semanas. É a regra a que mais procuras separadas voltam, e nenhuma dessas três foi a exame.
 
 Esta cautela tem razão de ser. A primeira versão não tinha teste da sorte, e gastou 14 consultas em ETF
 americanos e criptomoedas. As ideias que examinou pontuavam tipicamente 1,12 no desenvolvimento e 0,05 em
