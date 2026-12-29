@@ -51,6 +51,9 @@ _DETALHES = [(re.compile(a), b) for a, b in [
 ]]
 
 
+PREPARAR = {"luck": "ideias em mercados de cara ou coroa", "again": "ideias numa segunda procura, começada do zero"}  # antes de um exame
+
+
 def verificacao(g: dict) -> dict:
     detalhe = g["detail"]
     for padrao, texto in _DETALHES:

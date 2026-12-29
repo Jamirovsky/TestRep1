@@ -354,10 +354,10 @@ function researchPanel(focus) {
       live.replaceChildren(...(job.stage === "error" ? [h("div", { class: "error" }, "A última pesquisa avariou-se: " + job.error)] : []));
       return;
     }
-    const share = { inventing: job.generation / job.generations, luck: job.done / job.of, examining: 1 }[job.stage] || 0;
-    live.replaceChildren(h("b", {}, `${job.stage === "luck" ? "A medir o que a sorte consegue" : job.stage === "examining" ? "A examinar as melhores ideias" : job.stage === "starting" ? "A preparar" : job.focus ? "A desenvolver uma estratégia" : "A inventar estratégias"} em ${job.universe}`),
+    const share = { inventing: job.generation / job.generations, luck: job.done / job.of, again: job.done / job.of, examining: 1 }[job.stage] || 0;
+    live.replaceChildren(h("b", {}, `${job.stage === "luck" ? "A medir o que a sorte consegue" : job.stage === "again" ? "A procurar outra vez, do zero," : job.stage === "examining" ? "A examinar as melhores ideias" : job.stage === "starting" ? "A preparar" : job.focus ? "A desenvolver uma estratégia" : "A inventar estratégias"} em ${job.universe}`),
       h("div", { class: "progress" }, h("div", { style: `width:${share * 100}%` })),
-      h("div", { class: "row", style: "justify-content:space-between;align-items:center" }, h("span", { class: "muted" }, job.stage === "luck" ? `${digits(job.done, 0)} de ${count(job.of, "ideia")} testadas em cópias deste mercado feitas à sorte` : job.last ? `Último exame: ${job.last}` :
+      h("div", { class: "row", style: "justify-content:space-between;align-items:center" }, h("span", { class: "muted" }, job.stage === "luck" ? `${digits(job.done, 0)} de ${count(job.of, "ideia")} testadas em cópias deste mercado feitas à sorte` : job.stage === "again" ? `${digits(job.done, 0)} de ${count(job.of, "ideia")} testadas, para ver se lá volta a chegar uma ideia parecida` : job.last ? `Último exame: ${job.last}` :
         job.trials === undefined ? "A carregar os dados" : `${count(job.trials, "ideia testada", "ideias testadas")}, ${count(job.recalled, "repetida saltada", "repetidas saltadas")}, melhor pontuação ${dec(job.best)}`), stop));
   }
   painters.add(paint);
@@ -386,11 +386,11 @@ async function watch() {
 // ---------------------------------------------------------------- home
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const DOING = { idle: "A acordar", off: "Em pausa", thinking: "A decidir o que fazer", update: "À procura de preços novos", "paper-review": "A rever uma conta fictícia",
-  "paper-open": "A abrir uma conta fictícia", research: "A inventar estratégias", inventing: "A inventar estratégias", luck: "A medir a sorte pura", exam: "A fazer um exame", examining: "A fazer um exame",
+  "paper-open": "A abrir uma conta fictícia", research: "A inventar estratégias", inventing: "A inventar estratégias", luck: "A medir a sorte pura", again: "A procurar outra vez, do zero,", exam: "A fazer um exame", examining: "A fazer um exame",
   settle: "A terminar um mercado", explore: "À procura de um mercado novo", rest: "A descansar", error: "Algo correu mal" };
 const DID = { ...DOING, update: "Preços novos", "paper-review": "Conta fictícia revista", "paper-open": "Conta fictícia aberta", research: "Estratégias inventadas", luck: "Sorte medida",
   exam: "Exame feito", settle: "Mercado terminado", explore: "Mercado novo", rest: "Descanso", error: "Erro" };
-const KIND = { trend: "tendência", momentum: "momento", breakout: "rutura", reversion: "reversão", volatility: "volatilidade", volume: "volume", relative: "comparação", short: "vendas", long: "compras" };
+const KIND = { trend: "tendência", momentum: "momento", breakout: "rutura", reversion: "reversão", volatility: "volatilidade", volume: "volume", pattern: "padrões", session: "horário", relative: "comparação", short: "vendas", long: "compras" };
 const MAY = [["update_data", "Ir buscar preços novos", "Ao Yahoo e à Binance, para os mercados que já tem"], ["add_markets", "Juntar mercados", "Quando já estudou tudo o que tem"], ["open_paper", "Abrir e fechar contas fictícias", "Nunca com dinheiro a sério"]];
 const clock = (at) => new Date(at).toLocaleString("pt-PT", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -478,7 +478,7 @@ async function homePage() {
     title.textContent = (DOING[stage] || "A trabalhar") + (busy && n.universe ? ` em ${n.universe}` : "");
     why.textContent = stage === "off" ? (d.studies.length ? "Liga-me e eu continuo sozinho: estudo, testo, sigo as melhores com dinheiro fictício, e paro quando não houver mais nada para aprender." :
       "Liga-me e eu procuro um mercado, estudo-o, testo o que encontrar e sigo as melhores com dinheiro fictício, tudo sozinho.") : n.why || "";
-    detail.textContent = n.stage === "inventing" && busy ? `${count(n.trials, "ideia")} neste passo, melhor pontuação ${dec(n.best)}` : n.stage === "luck" && n.of ? `${Math.round(n.done / n.of * 100)}% feito` :
+    detail.textContent = n.stage === "inventing" && busy ? `${count(n.trials, "ideia")} neste passo, melhor pontuação ${dec(n.best)}` : ["luck", "again"].includes(n.stage) && n.of ? `${Math.round(n.done / n.of * 100)}% feito` :
       stage === "rest" && n.until ? `Volto a ver a ${clock(n.until * 1000)}` : "";
     power.textContent = d.on ? "Pausar" : "Ligar piloto automático";
     power.className = d.on ? "" : "primary";

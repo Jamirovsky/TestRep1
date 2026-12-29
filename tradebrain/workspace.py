@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from . import data
+from .again import Again
 from .brain import Brain
 from .data import Bars, DataError, introduce, iso
 from .evaluate import WARMUP, Lab, Track, luck_adjusted
@@ -137,12 +138,15 @@ class Workspace:
             return self._labs[key][1]
 
     def brain(self, name: str, seed: int | None = None) -> Brain:
-        brain = Brain(self.memory, self.lab(name), name, seed, self.luck(name))
+        brain = Brain(self.memory, self.lab(name), name, seed, self.luck(name), self.again(name))
         brain.alone |= not self.comparing
         return brain
 
     def luck(self, name: str) -> LuckLine:
         return LuckLine(self.memory, self.home, name, self.luck_processes, self.comparing)
+
+    def again(self, name: str) -> Again:
+        return Again(self.memory, self.home, name, self.lab(name), self.luck_processes, self.comparing)
 
     # -- strategies
 

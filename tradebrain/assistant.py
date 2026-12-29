@@ -314,6 +314,7 @@ class Replies:
             s = study(self.ws, u)
             if s.luck is not None and s.best is not None:
                 parts.append(f"Em {s.universe}, a sorte pura chegou a {num(s.luck)} e a minha melhor ideia a {num(s.best)}.")
+        parts.append("Antes de um exame, procuro outra vez do zero, e só avanço se lá chegar uma ideia parecida: o que só uma procura encontra costuma ser acaso.")
         parts.append("Deixo de estudar um mercado quando já não tem nada de novo para ensinar, e cada consulta aos dados selados pesa contra todos os resultados.")
         return " ".join(parts), []
 

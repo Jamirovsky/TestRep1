@@ -89,6 +89,7 @@ def test_separate_processes_agree_with_one(market):
 def test_an_idea_must_beat_luck_to_see_the_holdout(market, monkeypatch, lucky, opened):
     monkeypatch.setattr(type(market.lab("sim")), "dev_gates", lambda self, spec: [])
     monkeypatch.setattr(LuckLine, "catch_up", lambda self, *a: Line(lucky, 1, 4))
+    monkeypatch.setattr("tradebrain.again.Again.likeness", lambda self, spec: 1.0)
     market.memory.record(CLASSICS[2], "sim", 0.5, "classic", True)
     card = market.brain("sim").examine(spec_id(CLASSICS[2]))
     assert (card["holdout"] is not None) == opened == (market.memory.looks("sim") == 1)

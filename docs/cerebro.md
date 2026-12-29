@@ -61,7 +61,7 @@ Se a forma de medir custos mudar, pausa o motor, fecha a plataforma e corre `cer
 2. **Inventar e testar.** Começa pelas estratégias clássicas e pelo catálogo, e depois muda, junta e simplifica as melhores. A decisão é no fecho de uma barra e a execução na abertura da seguinte. Se o stop e o alvo cabem na mesma barra, conta o stop. O spread cobrado é o de cada quarto de hora do dia, medido nos ticks dos últimos 10 dias úteis, a contar com o do primeiro tick, porque à volta da mudança do dia é muito maior.
 3. **Medir a sorte.** Repete a procura em quatro cópias do mercado onde uma moeda decide se cada barra sobe ou desce. A melhor pontuação que lá aparece é a linha da sorte.
 4. **Otimizar.** Só as que passam essa linha. Escolhe o centro de uma zona estável, e não o pico, e mostra o walk-forward e o Monte Carlo. Cada combinação conta como mais uma tentativa.
-5. **Exame.** Uma única vez nos dados selados, com desconto por cada estratégia que já lá olhou.
+5. **Exame.** Primeiro procura mais duas vezes, do zero: se nenhuma chegar a uma ideia parecida, foi provavelmente acaso, e fica por aí. As duas procuras partem do mesmo catálogo. As ideias do catálogo e as montadas por ti não precisam disto, mas as variações que ele faz delas sim. Depois, uma única vez nos dados selados, com desconto por cada estratégia que já lá olhou.
 6. **Par e timeframe.** Testa a estratégia em todos os pares e timeframes que já tem, e recomenda um que também esteja bem acompanhado pelos vizinhos.
 7. **EA.** Para as que passaram no exame, escreve o `.mq5` e o `.set`. Quando pedes, compila-o e corre-o no testador do MT5 do cérebro, e compara as entradas com as do backtest.
 8. **Contas fictícias.** Segue as que passaram com dinheiro a fingir, só em preços novos.

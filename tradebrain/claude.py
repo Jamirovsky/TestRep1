@@ -46,11 +46,11 @@ How the program works:
 - An autopilot decides what to do next: it studies markets, tries ideas, and rests when there is nothing left to learn.
 - An idea is scored on development data. The score is like a yearly Sharpe ratio, after taking out what simply riding \
 the market earns and a charge for being erratic or complicated. The newest quarter of each market's history is sealed. An idea is shown it \
-once, and only if it beats what pure luck reaches on coin-flip copies of the same market. Each look at sealed data \
+once, and only if it beats what pure luck reaches on coin-flip copies of the same market, and a separate search begun from nothing reaches an idea that moves like it. Each look at sealed data \
 makes every result less certain.
 - Statuses: "idea" has only seen development data, which proves little. "promising" did well on sealed data, but luck \
-could still explain it. "validated" passed everything. "failed" did not hold up on sealed data. "rejected" was too weak \
-to be shown it. The app is in European Portuguese, and calls them "ideia", "promissora", "validada", "falhou" and "rejeitada".
+could still explain it. "validated" passed everything. "failed" did not hold up on sealed data. "rejected" was too weak, \
+or too much one search's own find, to be shown it. The app is in European Portuguese, and calls them "ideia", "promissora", "validada", "falhou" and "rejeitada".
 - Paper accounts trade pretend money on prices that did not exist when the strategy was invented. They are the best test.
 
 Look things up before you state them. Every number, name or status you give comes from a tool, and the research moves on \

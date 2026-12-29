@@ -19,6 +19,7 @@ from typing import Callable
 
 import numpy as np
 
+from .again import ALIKE, GIVEN, SEARCHES, Again
 from .evaluate import Lab, gate, grid_step, knobs, look_up, turn
 from .luck import LuckLine
 from .memory import SHRINK, Memory, now
@@ -71,8 +72,9 @@ CLASSICS_INTRADAY = [normalize({**_plain, **s}) for s in [
 
 
 class Brain:
-    def __init__(self, memory: Memory, lab: Lab, universe: str, seed: int | None = None, luck: LuckLine | None = None):
-        self.memory, self.lab, self.universe, self.luck = memory, lab, universe, luck
+    def __init__(self, memory: Memory, lab: Lab, universe: str, seed: int | None = None, luck: LuckLine | None = None,
+                 again: Again | None = None):
+        self.memory, self.lab, self.universe, self.luck, self.again = memory, lab, universe, luck, again
         self.seed = int(np.random.SeedSequence().generate_state(1)[0]) if seed is None else seed
         self.rng = np.random.default_rng(self.seed)
         self.weights: dict[str, dict[str, float]] = {}
@@ -328,7 +330,21 @@ class Brain:
             memory.write_journal(self._reflect(summary), self.universe, run_id)
         return summary
 
+    def keep_trying(self, ideas: int) -> None:
+        """Only search, for up to `ideas` more ideas."""
+        while ideas > 0:
+            batch = min(ideas, 40)
+            self.research(generations=1, batch=batch, exams=0)
+            ideas -= batch
+
     # -- exams
+
+    def _given(self, card: dict) -> bool:
+        """Was this idea, or the one whose settings were tuned to make it, brought from outside?"""
+        if card["origin"] == "optimize":
+            before = [self.memory.strategy(p, self.universe) for p in card["parents"]]
+            return any(self._given(c) for c in before if c and c["id"] != card["id"])
+        return card["origin"] in GIVEN
 
     def twin(self, spec: dict) -> tuple[str, float] | None:
         """(name, likeness) of the strategy most like this one among those shown the holdout, if too alike."""
@@ -372,6 +388,13 @@ class Brain:
                 return card  # stopped before luck could be measured
             gates.append(gate("Bate a sorte pura", card["score"] > line.best,
                               f"pontuação {num(card['score'])}; a mesma procura em {line.worlds} mercados de cara ou coroa chegou a {num(line.best)}"))
+        if not self._given(card) and all(g["passed"] for g in gates):  # last, because it takes the longest
+            if not self.again.catch_up(self.memory.ideas(self.universe), should_stop, on_progress):
+                return card
+            likeness = self.again.likeness(card["spec"])
+            gates.append(gate("Outra procura chega ao mesmo", likeness >= ALIKE,
+                              f"em {SEARCHES} procuras novas, começadas do zero, a ideia mais parecida move-se {likeness:.0%} como esta; "
+                              f"precisa de {ALIKE:.0%}"))
         holdout = raw = None
         if all(g["passed"] for g in gates):
             holdout, raw = self.lab.holdout_exam(card["spec"])

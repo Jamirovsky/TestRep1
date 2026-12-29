@@ -293,7 +293,7 @@ class Motor:
         return r
 
     def _faz_exame(self, a) -> str | None:
-        feito = lambda p: self.palco.progresso(p.get("done", 0), p.get("of", 1), "a preparar o exame")
+        feito = lambda p: self.palco.progresso(p.get("done", 0), p.get("of", 1), pt.PREPARAR.get(p["stage"], "a preparar o exame"))
         c = self.of.brain(a.mercado).examine(a.detalhe["id"], feito, self.parar)
         if c["status"] == "idea":
             return None

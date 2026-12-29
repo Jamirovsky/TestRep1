@@ -88,10 +88,11 @@ class Oficina(Workspace):
         return Path(self.memory.setting("catalogo") or self.home / "estrategias.json")
 
     def brain(self, name: str, seed: int | None = None) -> Cerebro:
-        c = Cerebro(self.memory, self.lab(name), name, seed, self.luck(name))
+        c = Cerebro(self.memory, self.lab(name), name, seed, self.luck(name), self.again(name))
         c.palco, c.alone = self.palco, True
         diario = self.memory.universe(name)["interval"] == "1d"
         c.seeds = [s for s in catalogo.sementes(self.catalogo()) if not (diario and _so_intradiaria(s))]
+        c.again.seeds = c.seeds
         return c
 
     def criar_mt5(self, nome: str, simbolos: list[str], intervalo: str) -> dict:
@@ -126,8 +127,10 @@ class Oficina(Workspace):
             if i % 50 == 0:
                 avancar("ideias", i, len(specs))
         m.rejudge(nome, feitas, {k: e["id"] for k, e in c.pool.items()})
-        for f in (self.home / "luck").glob(f"{nome}-[0-9].db*"):
-            f.unlink()
+        for pasta in ("luck", "again"):
+            for f in (self.home / pasta).glob(f"{nome}-[0-9].db*"):
+                f.unlink()
+        m.set(f"again:{nome}", None)
         for chave in (f"settled:{nome}", f"otimizacao:{nome}:", f"dossie:{nome}:"):
             m.forget(chave)
         linha = self.luck(nome).catch_up(len(specs), on_progress=lambda p: avancar("sorte", p["done"], p["of"])) if antes else None
