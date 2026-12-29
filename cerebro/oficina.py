@@ -247,7 +247,7 @@ def mercado_inventado(oficina: Oficina, nome: str = "demo-H1", intervalo: str = 
     Junta uma tendência escondida e ruído. A `vantagem` normal é a que uma boa procura encontra, mas à justa; com 0 não há nada.
     """
     from tradebrain.data import synthetic
-    passo = {"15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}[intervalo]
+    passo = mt5.PASSO[intervalo]
     por_dia, tamanho = 86400 // passo, 0.2 * (passo / 3600) ** 0.5
     k = np.arange(20_454 * por_dia)  # barras desde 1970 até ao fim de 2025
     k = k[(k // por_dia + 3) % 7 < 5][-barras:]

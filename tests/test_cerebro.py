@@ -107,6 +107,29 @@ def test_spread_quando_as_barras_trazem_zeros():
     assert mt5.custos(info(), barras_mt5(4000.0, 5), 0, [7.0] * 96)["spread_pontos"] == 7
 
 
+def test_em_barras_diarias_conta_o_preco_de_agora():
+    r = barras_mt5(200.0, 14)
+    r["time"] *= 24
+    r["close"][:-300], r["spread"][:-300] = 20.0, 400
+    assert mt5.custos(info(), r, 0)["fill_bps"] == pytest.approx(14 * 0.01 * 0.6 / 200 * 1e4)
+
+
+def test_espera_pelas_barras_que_o_terminal_ainda_nao_descarregou(monkeypatch):
+    monkeypatch.setattr(mt5.time, "sleep", lambda s: None)
+    pedidos = []
+
+    def barras(simbolo, periodo, de, quantas):
+        pedidos.append(de)
+        r = barras_mt5(1.0, 0)
+        return (r[:-40] if len(pedidos) < 3 else r)[-quantas:]
+
+    falso = SimpleNamespace(TIMEFRAME_H1=1, copy_rates_from_pos=barras, symbol_info=lambda s: info(visible=True, time=2999 * 3600 + 5))
+    r = mt5._barras(falso, "XAUUSD", "1h", 100)
+    assert len(pedidos) == 3 and len(r) == 100 and r["time"][-1] == 2998 * 3600  # sem a barra por fechar
+    falso.symbol_info = lambda s: info(visible=True, time=4000 * 3600)  # nunca chega: fica com o que há
+    assert len(mt5._barras(falso, "XAUUSD", "1h", 100)) == 100 and len(pedidos) == 9
+
+
 def test_o_spread_e_medido_por_quarto_de_hora(monkeypatch):
     monkeypatch.setattr(mt5, "PAUSA", 0)
     def ticks(simbolo, t, quantos, tipo):

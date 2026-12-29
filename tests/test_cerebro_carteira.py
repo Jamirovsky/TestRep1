@@ -137,7 +137,7 @@ def test_o_mt5_da_so_o_que_falta_e_fica_como_estava(monkeypatch):
         TIMEFRAME_D1 = 1
 
         def symbol_info(self, s):
-            return SimpleNamespace(visible=s in visiveis) if s in tudo and self.ligado else None
+            return SimpleNamespace(visible=s in visiveis, time=int(tudo[s].ts[610]) + 60) if s in tudo and self.ligado else None
 
         def terminal_info(self):
             return self.ligado or None
@@ -147,7 +147,7 @@ def test_o_mt5_da_so_o_que_falta_e_fica_como_estava(monkeypatch):
             return True
 
         def copy_rates_from_pos(self, s, periodo, de, quantas):
-            b = tudo[s].head(610)
+            b = tudo[s].head(611 - de)
             r = np.zeros(len(b), dtype=[("time", "i8"), *((k, "f8") for k in ("open", "high", "low", "close")), ("tick_volume", "i8")])
             r["time"], r["tick_volume"] = b.ts, 1
             for k in ("open", "high", "low", "close"):
