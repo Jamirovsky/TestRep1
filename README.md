@@ -168,6 +168,21 @@ Tudo isto foi medido antes de entrarem os blocos de padrões e de horário. Repe
 12 mercados de ruído, nada validado nem promissor; em 6 de tendência, 9 validadas, em 4 deles; em 9 de troca de
 líder, 11 validadas, em 6 deles.
 
+**Procurar outra vez.** A 29 de dezembro entrou a regra de outra procura ter de chegar ao mesmo. Foi escolhida em 64
+mercados inventados e depois confirmada noutros 60, com 1600 ideias em cada. A tabela é da confirmação, e conta os
+mercados em que alguma ideia foi a exame:
+
+| O que lá está | Mercados | Sem a regra | Com a regra |
+|---|---|---|---|
+| Puro ruído | 32 | 5 | 2 |
+| Uma tendência escondida em cada símbolo | 8 | 7 | 7 |
+| Um líder que vai mudando | 20 | 19 | 17 |
+
+Corta mais de metade do ruído e custa algumas vantagens verdadeiras. Não é uma prova: num dos dois mercados de ruído
+que passaram, a ideia saiu validada, sem haver ali nada para encontrar. Subir só a barra da sorte até cortar o mesmo
+ruído deixava de fora quase metade dos líderes, nos mercados em que a regra foi escolhida. E só vale a pena depois de
+uma procura longa: com 400 ideias, não era melhor do que subir a barra.
+
 Depois nos seis mercados reais a que o piloto automático recorre sozinho, já com os 31 blocos (23 fazem sentido em
 barras diárias). A começar do zero, demorou cerca de 45 minutos numa máquina de 4 núcleos ocupada também com
 outras medições, e depois descansou:
@@ -184,6 +199,10 @@ outras medições, e depois descansou:
 Nada foi validado. Nos setores dos EUA, duas ideias bateram a sorte à tangente e foram a exame, ambas a comprar
 só depois das quartas-feiras. Uma falhou. A outra ficou promissora, com 67% de confiança: em dados nunca vistos
 rendeu 2% ao ano, contra 15% de comprar e manter. É para seguir com dinheiro fictício, não para confiar.
+
+Esta corrida é de antes da regra de procurar outra vez. Com ela, nenhuma das duas teria ido a exame: em mais duas
+procuras de 4462 ideias, o mais parecido que apareceu movia-se 35% como a que falhou e 40% como a promissora. Essas
+duas procuras demoraram mais 12 minutos.
 
 **Uma só corrida diz pouco.** A mesma procura, nos mesmos preços, acaba em ideias diferentes. Por isso houve quatro
 procuras com os blocos de hoje e quatro com os 17 de antes. As repetições não abriram os dados selados:
@@ -203,7 +222,8 @@ matérias-primas continua a não haver nada. E são pontuações nos dados de de
 bom: não provam que alguma ideia ganhe dinheiro.
 
 Passar a barra da sorte também depende, em parte, do acaso da procura. Começar do zero várias vezes até uma ideia
-passar seria enganares-te a ti próprio.
+passar seria enganares-te a ti próprio. A regra de procurar outra vez faz o contrário: a primeira tem de passar
+sozinha, e as outras só a podem travar.
 
 A versão sem os blocos de comparação, no mesmo dia, abriu os dados selados quatro vezes. Em cripto, duas ideias
 falharam e uma ficou promissora. Nos setores dos EUA validou uma: comprar um setor em subida no dia em que fecha
