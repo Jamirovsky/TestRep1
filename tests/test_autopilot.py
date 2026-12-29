@@ -43,6 +43,7 @@ def test_it_never_spends_more_looks_than_it_has(market, small, monkeypatch):
     monkeypatch.setattr(type(market.lab("sim")), "dev_gates", lambda self, spec: [])
     monkeypatch.setattr(LuckLine, "line", lambda self: Line(-9.0, 10**6, 4))
     monkeypatch.setattr("tradebrain.brain.Brain.twin", lambda self, spec: None)
+    monkeypatch.setattr("tradebrain.again.Again.likeness", lambda self, spec: 1.0)
     monkeypatch.setattr(ap, "FREE_LOOKS", 2)
     monkeypatch.setattr(ap, "MIN_IDEAS", 5)
     for spec in CLASSICS[:5]:

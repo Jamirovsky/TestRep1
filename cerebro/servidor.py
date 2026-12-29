@@ -172,7 +172,7 @@ def acao(of, job, q, corpo, sid, o_que):
             motor.montar(mercado, sid)
         if o_que == "exame":
             job.palco.etapa("exame", f"Pediste para examinar {nome}.", mercado)
-            c = own.brain(mercado).examine(sid, lambda p: job.palco.progresso(p.get("done", 0), p.get("of", 1), "a medir a sorte"), parar)
+            c = own.brain(mercado).examine(sid, lambda p: job.palco.progresso(p.get("done", 0), p.get("of", 1), pt.PREPARAR.get(p["stage"], "a preparar o exame")), parar)
             job.palco.emitir("exame", mercado=mercado, id=sid, nome=nome, estado=c["status"])
         if o_que == "testar":
             motor.testar_no_mt5(mercado, sid, corpo.get("simbolo"))

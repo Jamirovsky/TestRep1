@@ -54,30 +54,34 @@ def coin_flip(bars: list[Bars], seed: int) -> list[Bars]:
     return out
 
 
+def open_lab(home: str, universe: dict, world: int | None = None) -> Lab:
+    """The development data of a universe, or of a coin-flip copy of it. The sealed data are cut off before anything else."""
+    name, folder = universe["name"], Path(home) / "data" / universe["name"]
+    key = (home, name, world)
+    if key not in _open_labs:
+        bars = [data.read_csv(folder / f"{s}.csv", s) for s in universe["symbols"]]
+        bars = [b.head(int(np.searchsorted(b.ts, universe["holdout_start"]))) for b in bars]
+        bars = [b for b in bars if len(b) > 1]
+        if world is not None:
+            bars = coin_flip(bars, zlib.crc32(f"{name}/{world}".encode()))
+        _open_labs[key] = Lab(bars, universe["holdout_start"], universe["cost_bps"], universe["borrow_annual"], data.read_costs(folder))
+    return _open_labs[key]
+
+
 def explore(home: str, universe: dict, world: int, ideas: int) -> tuple[int, int, float]:
     """Study one coin-flip copy for `ideas` more ideas. Returns (world, new ideas it could think of, best score)."""
     from .brain import Brain  # brain.py imports this module
 
     name, root = universe["name"], Path(home)
-    key = (home, name, world)
-    if key not in _open_labs:
-        bars = [data.read_csv(root / "data" / name / f"{s}.csv", s) for s in universe["symbols"]]
-        bars = [b.head(int(np.searchsorted(b.ts, universe["holdout_start"]))) for b in bars]
-        flipped = coin_flip([b for b in bars if len(b) > 1], zlib.crc32(f"{name}/{world}".encode()))
-        _open_labs[key] = Lab(flipped, universe["holdout_start"], universe["cost_bps"], universe["borrow_annual"],
-                              data.read_costs(root / "data" / name))
     memory = Memory(root / "luck" / f"{name}-{world}.db")
     try:
         if memory.universe(name) is None:
             memory.add_universe(**{k: universe[k] for k in ("name", "interval", "symbols", "fetch_from", "cost_bps",
                                                             "borrow_annual", "holdout_start")}, source="coin-flip")
         done = memory.ideas(name)
-        brain = Brain(memory, _open_labs[key], name, seed=world * 1_000_003 + done)
+        brain = Brain(memory, open_lab(home, universe, world), name, seed=world * 1_000_003 + done)
         brain.alone |= not universe.get("comparing", True)  # luck gets the same building blocks as the real search
-        while ideas > 0:
-            batch = min(ideas, 40)
-            brain.research(generations=1, batch=batch, exams=0)
-            ideas -= batch
+        brain.keep_trying(ideas)
         return world, memory.ideas(name) - done, memory.best(name)
     finally:
         memory.close()
@@ -97,7 +101,7 @@ class LuckLine:
 
     def __init__(self, memory: Memory, home: Path, universe: str, processes: int | None = None, comparing: bool = True):
         self.memory, self.home, self.universe, self.comparing = memory, home, universe, comparing
-        self.processes = min(WORLDS, max(1, (os.cpu_count() or 2) - 1)) if processes is None else processes
+        self.processes = processes
 
     def line(self) -> Line | None:
         rows = self.memory.luck(self.universe)
@@ -114,22 +118,35 @@ class LuckLine:
         universe, home = self.memory.universe(self.universe), str(self.home)
         universe = json.loads(json.dumps(universe | {"comparing": self.comparing}))  # plain data for the worker processes
 
-        def rounds(run):
-            while behind := [w for w in done if done[w] < target]:
-                if should_stop():
-                    return None
-                asked = {w: min(CHUNK, target - done[w]) for w in behind}
-                for world, new, best in run([(home, universe, w, n) for w, n in asked.items()]):
-                    # A copy that can hardly think of anything new is finished: more tries would not change its best.
-                    done[world] = target if new <= WORN_OUT * asked[world] else done[world] + new
-                    self.memory.set_luck(self.universe, world, done[world], best)
-                on_progress({"stage": "luck", "done": sum(min(d, target) for d in done.values()), "of": target * WORLDS})
-            return self.line()
+        level = level_up(done, target, explore, home, universe, lambda world, best: self.memory.set_luck(self.universe, world, done[world], best),
+                         self.processes, should_stop, lambda done, of: on_progress({"stage": "luck", "done": done, "of": of}))
+        return self.line() if level else None
 
-        if self.processes == 0:
-            return rounds(lambda jobs: [explore(*job) for job in jobs])
-        with ProcessPoolExecutor(self.processes, multiprocessing.get_context("spawn"), _be_polite) as pool:
-            return rounds(lambda jobs: [f.result() for f in [pool.submit(explore, *job) for job in jobs]])
+
+def level_up(done: dict[int, int], target: int, task: Callable, home: str, universe: dict, credit: Callable, processes: int | None,
+             should_stop: Callable[[], bool], on_progress: Callable[[int, int], None]) -> bool:
+    """Take the searches counted in `done` to `target` ideas each, side by side. False if stopped before that.
+
+    `task(home, universe, which, ideas)` returns (which, new ideas, something to pass on to `credit`).
+    """
+    def rounds(run) -> bool:
+        while behind := [w for w in done if done[w] < target]:
+            if should_stop():
+                return False
+            asked = {w: min(CHUNK, target - done[w]) for w in behind}
+            for which, new, found in run([(home, universe, w, n) for w, n in asked.items()]):
+                # A search that can hardly think of anything new is finished: more tries would not change its best.
+                done[which] = target if new <= WORN_OUT * asked[which] else done[which] + new
+                credit(which, found)
+            on_progress(sum(min(d, target) for d in done.values()), target * len(done))
+        return True
+
+    if processes is None:
+        processes = min(len(done), max(1, (os.cpu_count() or 2) - 1))
+    if processes == 0 or min(done.values()) >= target:
+        return rounds(lambda jobs: [task(*job) for job in jobs])
+    with ProcessPoolExecutor(processes, multiprocessing.get_context("spawn"), _be_polite) as pool:
+        return rounds(lambda jobs: [f.result() for f in [pool.submit(task, *job) for job in jobs]])
 
 
 def _be_polite() -> None:

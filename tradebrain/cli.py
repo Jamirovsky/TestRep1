@@ -101,6 +101,8 @@ def cmd_research(ws, a):
                   f"tipos {p['kinds']}   ", end="", flush=True)
         elif p["stage"] == "luck":
             print(f"\ra medir a sorte em mercados de cara ou coroa  {whole(p['done'])}/{whole(p['of'])} ideias   ", end="", flush=True)
+        elif p["stage"] == "again":
+            print(f"\ra procurar outra vez, do zero  {whole(p['done'])}/{whole(p['of'])} ideias   ", end="", flush=True)
         else:
             print(f"\nexame: {p['last']}", end="", flush=True)
 

@@ -126,6 +126,10 @@ Por isso:
 - Uma ideia tem de bater a *sorte pura*: o cérebro repete a procura toda em quatro cópias do mercado onde
   uma moeda ao ar decide se cada barra sobe ou desce. Ali não há nada para encontrar, por isso a melhor
   pontuação a que chega é o que a sorte consegue. O que ficar abaixo disso nunca vê os dados selados.
+- Outra procura tem de chegar ao mesmo. Antes de abrir os dados selados, o cérebro procura mais duas vezes, do
+  zero e com o mesmo número de ideias, e pelo menos uma tem de chegar a uma ideia que se mova como esta (60% ou
+  mais). O que só uma procura encontra costuma ser acaso. As ideias que trazes tu, ou o catálogo, não precisam
+  disto, porque não saíram de uma procura.
 - Também precisa de operações suficientes, de aguentar pequenas mudanças nos parâmetros e o dobro dos
   custos, e de funcionar na maioria dos símbolos.
 - Cada estratégia vê os dados selados uma só vez, e uma variação que se mova como ela (mais de 80% igual)
@@ -141,7 +145,7 @@ Por isso:
 | Promissora | Portou-se bem em dados nunca vistos, mas ainda pode ser sorte. Vale a pena segui-la com dinheiro fictício |
 | Ideia | Só parece boa nos dados de desenvolvimento, o que prova pouco |
 | Falhou | Não se aguentou em dados nunca vistos, ou não fez melhor do que a sorte faria com tantas tentativas |
-| Rejeitada | Frágil demais para merecer uma consulta |
+| Rejeitada | Frágil demais para merecer uma consulta, ou só uma procura a encontrou |
 
 ## O julgamento funciona?
 
@@ -246,6 +250,7 @@ português, no sítio onde são usados, e os nomes que se repetem estão em `tra
 | `tradebrain/evaluate.py` | Pontuação, verificações de robustez, dados selados, desconto pela sorte |
 | `tradebrain/brain.py` | Inventar, aprender, e o ciclo de pesquisa |
 | `tradebrain/luck.py` | Os mercados de cara ou coroa que mostram o que a sorte consegue |
+| `tradebrain/again.py` | As procuras repetidas do zero, para ver se voltam a chegar à mesma ideia |
 | `tradebrain/autopilot.py` | Decidir o que fazer a seguir, fazê-lo, e o resumo |
 | `tradebrain/assistant.py` | Perceber o que dizes, sem o Claude |
 | `tradebrain/claude.py` | Falar através do Claude: o que lhe é dito, e as ferramentas que pode usar |

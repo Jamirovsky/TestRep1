@@ -2,7 +2,7 @@
 
 Each market goes through the same life:
 
-    study it  ->  see what luck could do  ->  examine the best  ->  leave it alone
+    study it  ->  see what luck could do  ->  search again and examine the best  ->  leave it alone
 
 and then waits for new data. Leaving it alone matters as much as the rest: a market's history can
 only answer so many questions honestly, and asking more is how a search starts to fit noise.
@@ -180,8 +180,8 @@ class Autopilot:
             if s.luck_ideas < s.ideas:
                 return Action("luck", f"A melhor ideia em {s.universe} pontua {num(best['score'])}. Antes de acreditar, quero saber "
                                       "o que a mesma procura encontra onde não há nada para encontrar.", s.universe)
-            return Action("exam", f"Pontua {num(best['score'])} e a sorte só chegou a {num(s.luck)}, por isso mereceu ver uma vez os "
-                                  "dados selados.", s.universe, {"strategy": best["id"]})
+            return Action("exam", f"Pontua {num(best['score'])} e a sorte só chegou a {num(s.luck)}. Se aguentar as verificações, e outra procura "
+                                  "começada do zero chegar ao mesmo, vê uma vez os dados selados.", s.universe, {"strategy": best["id"]})
         return None
 
     def _unreachable(self) -> dict[str, float]:
