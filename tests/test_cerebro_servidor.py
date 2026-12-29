@@ -11,7 +11,7 @@ import pytest
 import cerebro
 from cerebro import motor as motor_modulo
 from cerebro.oficina import Oficina, mercado_inventado
-from cerebro.servidor import criar
+from cerebro.servidor import criar, servir
 from tradebrain.brain import CLASSICS
 from tradebrain.strategy import normalize, spec_id
 
@@ -107,3 +107,12 @@ def test_nada_no_cerebro_envia_ordens():
     for f in Path(cerebro.__file__).parent.glob("*.py"):
         if f.name != "mql5.py":  # o EA negoceia, mas só em demo e só se o Jorge o puser num gráfico
             assert "order_send" not in f.read_text(encoding="utf-8"), f
+
+
+def test_um_segundo_cerebro_nao_abre_na_mesma_porta(tmp_path, capsys):
+    app = criar(tmp_path / "a", 0)
+    try:
+        servir(tmp_path / "b", app.server_address[1], abrir=False)
+        assert "já está ocupada" in capsys.readouterr().out and not (tmp_path / "b").exists()
+    finally:
+        app.server_close()
