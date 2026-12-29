@@ -47,7 +47,7 @@ def test_the_searches_never_see_the_sealed_data(tmp_path):
         for k in ("open", "high", "low", "close"):
             setattr(b, k, getattr(b, k) * np.where(np.arange(900) >= 675, twist, 1.0))
         u = ws.create("u", [b], "synthetic", "1d")
-        search(str(ws.home), u | {"comparing": True, "taste": {}}, 0, 30)
+        search(str(ws.home), u | {"comparing": True, "taste": {}, "seeds": []}, 0, 30)
         memory = Memory(ws.home / "again" / "u-0.db")
         scores.append([(e["id"], e["score"]) for e in memory.elites("u")])
         memory.close(), ws.memory.close()

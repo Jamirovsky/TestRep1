@@ -42,7 +42,7 @@ def search(home: str, universe: dict, which: int, ideas: int) -> tuple[int, int,
         done = memory.ideas(name)
         brain = Brain(memory, open_lab(home, universe), name, seed=(which + 1) * 7_000_003 + done)
         brain.alone |= not universe["comparing"]
-        brain.taste = universe["taste"]
+        brain.taste, brain.seeds = universe["taste"], universe["seeds"]
         brain.keep_trying(ideas)
         return which, memory.ideas(name) - done, None
     finally:
@@ -55,6 +55,7 @@ class Again:
     def __init__(self, memory: Memory, home: Path, universe: str, lab: Lab, processes: int | None = None, comparing: bool = True):
         self.memory, self.home, self.universe, self.lab = memory, home, universe, lab
         self.processes, self.comparing = processes, comparing
+        self.seeds: list[dict] = []  # what the real search was given to start from, so these start from it too
 
     def catch_up(self, target: int, should_stop: Callable[[], bool] = lambda: False,
                  on_progress: Callable[[dict], None] = lambda _: None) -> bool:
@@ -65,7 +66,8 @@ class Again:
         def credit(which: int, _) -> None:
             self.memory.set(key, [done[k] for k in range(SEARCHES)])
 
-        universe = self.memory.universe(self.universe) | {"comparing": self.comparing, "taste": self.memory.setting("taste") or {}}
+        universe = self.memory.universe(self.universe) | {"comparing": self.comparing, "seeds": self.seeds,
+                                                          "taste": self.memory.setting("taste") or {}}
         return level_up(done, target, search, str(self.home), json.loads(json.dumps(universe)), credit, self.processes, should_stop,
                         lambda done, of: on_progress({"stage": "again", "done": done, "of": of}))
 

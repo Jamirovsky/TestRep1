@@ -92,6 +92,7 @@ class Oficina(Workspace):
         c.palco, c.alone = self.palco, True
         diario = self.memory.universe(name)["interval"] == "1d"
         c.seeds = [s for s in catalogo.sementes(self.catalogo()) if not (diario and _so_intradiaria(s))]
+        c.again.seeds = c.seeds
         return c
 
     def criar_mt5(self, nome: str, simbolos: list[str], intervalo: str) -> dict:

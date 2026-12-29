@@ -11,13 +11,14 @@ from cerebro.oficina import Oficina, mercado_inventado
 from cerebro.otimizar import otimizar
 from cerebro.palco import Palco
 from cerebro.traducoes import TRADUCOES
+from tradebrain.again import SEARCHES
 from tradebrain.backtest import Trade
 from tradebrain.brain import CLASSICS
 from tradebrain.data import DataError
 from tradebrain.evaluate import neighbours
 from tradebrain.luck import explore
 from tradebrain.memory import Memory
-from tradebrain.strategy import BLOCKS, SpecError, compares, spec_id
+from tradebrain.strategy import BLOCKS, SpecError, compares, normalize, spec_id
 
 
 @pytest.fixture
@@ -268,6 +269,17 @@ def test_catalogo_aguenta_entradas_estragadas(of):
     assert [e["id"] for e in entradas] == ["A", "B"] and entradas[0]["mercados"] == ["XAUUSD"] and entradas[1]["erro"]
     mercado_inventado(of, barras=6000)
     assert spec_id(CLASSICS[2]) in {spec_id(s) for s in of.brain("demo-H1").seeds}
+
+
+def test_as_procuras_repetidas_partem_do_mesmo_catalogo(of):
+    nossa = normalize({"mode": "long", "entry": [{"block": "roc", "params": {"n": 37, "pct": 1}}], "max_hold": 9})
+    of.caminho_catalogo().write_text(json.dumps({"estrategias": [{"id": "A", "nome": "Nossa", "spec": nossa}]}))
+    mercado_inventado(of, barras=3000)
+    assert of.brain("demo-H1", 1).again.catch_up(40)
+    for k in range(SEARCHES):
+        copia = Memory(of.home / "again" / f"demo-H1-{k}.db")
+        assert spec_id(nossa) in copia.specs("demo-H1")
+        copia.close()
 
 
 def test_aqui_nunca_se_comparam_simbolos(of, monkeypatch):

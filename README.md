@@ -129,7 +129,7 @@ Por isso:
 - Outra procura tem de chegar ao mesmo. Antes de abrir os dados selados, o cérebro procura mais duas vezes, do
   zero e com o mesmo número de ideias, e pelo menos uma tem de chegar a uma ideia que se mova como esta (60% ou
   mais). O que só uma procura encontra costuma ser acaso. As ideias que trazes tu, ou o catálogo, não precisam
-  disto, porque não saíram de uma procura.
+  disto, porque não saíram de uma procura. As variações que o cérebro faz delas já precisam.
 - Também precisa de operações suficientes, de aguentar pequenas mudanças nos parâmetros e o dobro dos
   custos, e de funcionar na maioria dos símbolos.
 - Cada estratégia vê os dados selados uma só vez, e uma variação que se mova como ela (mais de 80% igual)
