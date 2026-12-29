@@ -380,6 +380,7 @@ class Handler(BaseHTTPRequestHandler):
 class App(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"  # on Windows it would let a second brain share the port and the database
+    job = None
 
     def __init__(self, home, port: int, handler=Handler, worker=Worker):
         super().__init__(("127.0.0.1", port), handler)
@@ -387,7 +388,8 @@ class App(ThreadingHTTPServer):
 
     def server_close(self) -> None:
         super().server_close()
-        self.job.close()
+        if self.job:  # there is none when the port was already taken
+            self.job.close()
 
 
 def serve(home, port: int) -> None:
