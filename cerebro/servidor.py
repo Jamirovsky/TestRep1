@@ -5,6 +5,7 @@ A segurança (só aceita pedidos desta máquina e desta página) vem do servidor
 
 from __future__ import annotations
 
+import errno
 import re
 import time
 import traceback
@@ -294,7 +295,16 @@ def criar(home, porta: int) -> App:
 
 
 def servir(home, porta: int, abrir: bool = True) -> None:
-    app = criar(home, porta)
+    try:
+        app = criar(home, porta)
+    except OSError as erro:
+        if erro.errno != errno.EADDRINUSE:
+            raise
+        print(f"A porta {porta} já está ocupada. Se for o Cérebro, está em http://127.0.0.1:{porta}")
+        if abrir:
+            import webbrowser
+            webbrowser.open(f"http://127.0.0.1:{porta}")
+        return
     morada = f"http://127.0.0.1:{app.server_address[1]}"
     print(f"O Cérebro está em {morada}  (Ctrl+C para parar)")
     if abrir:

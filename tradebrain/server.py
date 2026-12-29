@@ -7,6 +7,7 @@ web page from another site could forge.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import threading
@@ -378,6 +379,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class App(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # on Windows it would let a second brain share the port and the database
 
     def __init__(self, home, port: int, handler=Handler, worker=Worker):
         super().__init__(("127.0.0.1", port), handler)
